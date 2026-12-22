@@ -6,7 +6,7 @@ React + Vite frontend, FastAPI + yt-dlp + FFmpeg backend.
 > **Personal use only.** Use this with content you have the right to download:
 > your own uploads, Creative Commons videos, or videos you have permission for.
 
-**Status:** Phase 2 (command line and HTTP API). Background jobs and the web UI come next.
+**Status:** Phase 3 (command line, and an API with background jobs). The web UI comes next.
 
 ## Prerequisites
 
@@ -31,18 +31,38 @@ Settings are optional. To change any, copy `.env.example` to `.env` and edit it.
 ## Run the API
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
+.\.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000 --timeout-graceful-shutdown 3
 ```
+
+Run a single worker (the default): jobs are kept in memory.
 
 Interactive docs are at <http://localhost:8000/docs>.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/api/metadata?url=` | Title, thumbnail, duration and uploader |
-| POST | `/api/convert` | Body `{url, format, quality}`. Converts and returns the file |
+| POST | `/api/jobs` | Body `{url, format, quality}`. Starts a job and returns `{job_id}` |
+| GET | `/api/jobs/{job_id}/progress` | Live progress as Server-Sent Events |
+| GET | `/api/jobs/{job_id}/file` | Download the finished file |
+| DELETE | `/api/jobs/{job_id}` | Cancel the job if it is running, and delete its files |
 
 `format` is `mp3` (quality `128`, `192`, `320`) or `mp4` (quality `480`, `720`, `1080`).
+
+Each progress event looks like this, with `speed` in bytes per second and `eta` in seconds:
+
+```json
+{"status": "downloading", "percent": 42.5, "speed": 3145728.0, "eta": 12, "error": null}
+```
+
+`status` moves through `queued`, `downloading`, `converting` and `done`, or ends in `error`.
+Close the `EventSource` on `done` or `error`, or the browser will reconnect.
+
 Errors look like `{"error": {"code": "unavailable", "message": "This video is unavailable."}}`.
+
+## If YouTube refuses requests
+
+After many requests in a short time, YouTube may ask for proof that you're not a bot. The app
+reports this as a `blocked` error. Wait a while before trying again.
 
 ## Use the command line
 

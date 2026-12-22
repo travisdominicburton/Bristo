@@ -5,11 +5,15 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-class ConvertRequest(BaseModel):
+class JobRequest(BaseModel):
     url: str = Field(max_length=2048)
     format: Literal["mp3", "mp4"]
     # Which qualities go with which format is checked by downloader.validate_options.
     quality: Literal["128", "192", "320", "480", "720", "1080"]
+
+
+class JobCreated(BaseModel):
+    job_id: str
 
 
 class Metadata(BaseModel):
@@ -27,3 +31,13 @@ class ErrorDetail(BaseModel):
 
 class ErrorResponse(BaseModel):
     error: ErrorDetail
+
+
+class JobProgress(BaseModel):
+    """One progress event."""
+
+    status: Literal["queued", "downloading", "converting", "done", "error"]
+    percent: float
+    speed: float | None = None  # bytes per second
+    eta: int | None = None  # seconds
+    error: ErrorDetail | None = None

@@ -3,6 +3,7 @@
 Everything goes through the yt-dlp Python API; nothing is passed to a shell.
 """
 
+import gc
 import logging
 import re
 import shutil
@@ -40,6 +41,10 @@ class ConverterError(Exception):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+class ConversionCancelled(Exception):
+    """Raised from a progress callback to stop a conversion."""
 
 
 @dataclass(frozen=True)
@@ -104,7 +109,9 @@ def friendly_error(raw: str) -> ConverterError:
         (("private video",), "private", "This video is private."),
         (("confirm your age", "age-restricted"), "age_restricted",
          "This video is age-restricted and can't be converted."),
-        (("not a bot", "http error 429", "http error 403"), "blocked",
+        (("not a bot", "http error 429"), "blocked",
+         "YouTube is temporarily limiting requests from your connection. Try again later."),
+        (("http error 403",), "blocked",
          "YouTube refused the request. Wait a moment and try again."),
         (("ffmpeg", "ffprobe"), "ffmpeg", "FFmpeg is missing or couldn't convert this video."),
         (("unavailable", "not available", "removed", "terminated"), "unavailable",
@@ -172,8 +179,14 @@ class ProgressTracker:
             self._fraction[stream] = min(done / total, 1.0)
         percent = 100 * sum(self._share.get(s, 0) * f for s, f in self._fraction.items())
         self._percent = max(self._percent, min(percent, 100.0))
+        eta = data.get("eta")
         self._callback(
-            Progress("downloading", round(self._percent, 1), data.get("speed"), data.get("eta"))
+            Progress(
+                "downloading",
+                round(self._percent, 1),
+                data.get("speed"),
+                None if eta is None else int(eta),
+            )
         )
 
     def on_postprocess(self, data: dict) -> None:
@@ -272,6 +285,19 @@ def _download_with_retry(
             time.sleep(RETRY_DELAY_SECONDS)
 
 
+def _release_files(exc: BaseException | None) -> None:
+    """Close files that a failed download left open.
+
+    Tracebacks keep yt-dlp's internals alive, including the open partial file, and Windows
+    refuses to delete a file that is open. Some of those internals are reference cycles,
+    which only the garbage collector can free.
+    """
+    while exc is not None:
+        exc.__traceback__ = None
+        exc = exc.__context__
+    gc.collect()
+
+
 def convert(
     url: str, fmt: str, quality: str, output_dir: Path, on_progress: ProgressCallback
 ) -> Converted:
@@ -288,6 +314,10 @@ def convert(
             raise _too_large()
         return Converted(result, download_name(title, fmt))
     except BaseException as exc:
+        expected = isinstance(exc, (ConverterError, ConversionCancelled, YoutubeDLError))
+        if isinstance(exc, Exception) and not expected:
+            logger.exception("Unexpected conversion error")
+        _release_files(exc)
         shutil.rmtree(output_dir, ignore_errors=True)
         if isinstance(exc, YoutubeDLError):
             raise friendly_error(str(exc)) from exc

@@ -21,6 +21,7 @@ load_env_file(BASE_DIR / ".env")
 DOWNLOAD_DIR = Path(os.getenv("DOWNLOAD_DIR") or BASE_DIR / "downloads")
 MAX_DURATION_SECONDS = int(os.getenv("MAX_DURATION_SECONDS") or 2 * 60 * 60)
 MAX_FILESIZE_MB = int(os.getenv("MAX_FILESIZE_MB") or 1024)
+MAX_CONCURRENT_JOBS = int(os.getenv("MAX_CONCURRENT_JOBS") or 2)
 ALLOWED_ORIGINS = [
     origin.strip().rstrip("/")
     for origin in (os.getenv("ALLOWED_ORIGINS") or "http://localhost:5173").split(",")

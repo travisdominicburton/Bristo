@@ -197,3 +197,25 @@ def test_failure_cleans_up(fake_download, tmp_path, message, code, attempts):
     assert exc.value.code == code
     assert len(calls) == attempts
     assert not (tmp_path / "job").exists()
+
+
+def test_cleanup_works_while_the_partial_file_is_open(monkeypatch, tmp_path):
+    # Windows can't delete an open file, and the exception keeps this one open.
+    def fake(url, options, on_progress):
+        partial = open(options["outtmpl"]["default"].replace("%(ext)s", "part"), "wb")
+        partial.write(b"x")
+        # yt-dlp's segmented downloader keeps the file in a reference cycle that includes
+        # the function that raised.
+        context = {"file": partial}
+
+        def fail():
+            context["self"] = context
+            raise ConverterError("too_large", "message")
+
+        context["fail"] = fail
+        fail()
+
+    monkeypatch.setattr(downloader, "_download", fake)
+    with pytest.raises(ConverterError):
+        convert(CANONICAL, "mp3", "192", tmp_path / "job", lambda _: None)
+    assert not (tmp_path / "job").exists()
