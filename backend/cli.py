@@ -39,11 +39,11 @@ def main() -> int:
         meta = get_metadata(args.url)
         print(f"{meta['title']} by {meta['uploader']} ({meta['duration']}s)")
         output_dir = config.DOWNLOAD_DIR / uuid.uuid4().hex
-        path = convert(args.url, args.format, quality, output_dir, show_progress)
+        result = convert(args.url, args.format, quality, output_dir, show_progress)
     except ConverterError as exc:
         print(f"\nError [{exc.code}]: {exc.message}", file=sys.stderr)
         return 1
-    print(f"\nDone: {path}")
+    print(f"\nDone: {result.path}")
     return 0
 
 

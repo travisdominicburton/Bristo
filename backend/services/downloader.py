@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import yt_dlp
-from yt_dlp.utils import YoutubeDLError
+from yt_dlp.utils import YoutubeDLError, sanitize_filename
 
 import config
 
@@ -48,6 +48,12 @@ class Progress:
     percent: float
     speed: float | None = None  # bytes per second
     eta: int | None = None  # seconds left in the current stream
+
+
+@dataclass(frozen=True)
+class Converted:
+    path: Path
+    filename: str  # suggested name for the user; never used as a path on the server
 
 
 ProgressCallback = Callable[[Progress], None]
@@ -186,6 +192,10 @@ def _base_options() -> dict:
         # Verify TLS against the OS trust store. certifi's bundle rejects connections on
         # machines where antivirus or a company proxy re-signs HTTPS with a local root.
         "compat_opts": {"no-certifi"},
+        # At equal resolution, prefer H.264: it plays everywhere, unlike AV1 and VP9.
+        # Must be the same for every instance: yt-dlp keeps sort settings in a class
+        # attribute, so differing values leak between conversions in parallel threads.
+        "format_sort": ["res", "vcodec:h264"],
     }
 
 
@@ -199,11 +209,19 @@ def build_options(fmt: str, quality: str, output_dir: Path) -> dict:
             ],
         }
     return options | {
-        "format": f"bestvideo[height<={quality}]+bestaudio/best[height<={quality}]",
-        # At equal resolution, prefer H.264 + AAC: it plays everywhere, unlike AV1/VP9 + Opus.
-        "format_sort": ["res", "vcodec:h264", "acodec:aac"],
+        # AAC audio when there is any, since few players handle Opus inside MP4.
+        "format": (
+            f"bestvideo[height<={quality}]+bestaudio[acodec^=mp4a]"
+            f"/bestvideo[height<={quality}]+bestaudio/best[height<={quality}]"
+        ),
         "merge_output_format": "mp4",
     }
+
+
+def download_name(title: str | None, fmt: str) -> str:
+    # 120 characters leaves room for the folder under Windows' 260-character path limit.
+    name = sanitize_filename(title or "").strip()[:120].rstrip(" .")
+    return f"{name or 'video'}.{fmt}"
 
 
 def get_metadata(url: str) -> dict:
@@ -222,7 +240,8 @@ def get_metadata(url: str) -> dict:
     }
 
 
-def _download(url: str, options: dict, on_progress: ProgressCallback) -> None:
+def _download(url: str, options: dict, on_progress: ProgressCallback) -> str | None:
+    """Run one attempt and return the video title."""
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=False)
         check_limits(info)
@@ -232,9 +251,12 @@ def _download(url: str, options: dict, on_progress: ProgressCallback) -> None:
         ydl.add_progress_hook(tracker.on_download)
         ydl.add_postprocessor_hook(tracker.on_postprocess)
         ydl.process_ie_result(info, download=True)
+        return info.get("title")
 
 
-def _download_with_retry(url: str, options: dict, on_progress: ProgressCallback) -> None:
+def _download_with_retry(
+    url: str, options: dict, on_progress: ProgressCallback
+) -> str | None:
     """Retry with a fresh lookup when YouTube refuses the media link.
 
     Some lookups return links that answer 403 to any full download. Such a link never
@@ -252,19 +274,19 @@ def _download_with_retry(url: str, options: dict, on_progress: ProgressCallback)
 
 def convert(
     url: str, fmt: str, quality: str, output_dir: Path, on_progress: ProgressCallback
-) -> Path:
+) -> Converted:
     """Download and convert one video into output_dir (which must not exist yet)."""
     url = normalize_url(url)
     validate_options(fmt, quality)
     output_dir.mkdir(parents=True)
     try:
-        _download_with_retry(url, build_options(fmt, quality, output_dir), on_progress)
+        title = _download_with_retry(url, build_options(fmt, quality, output_dir), on_progress)
         result = output_dir / f"output.{fmt}"
         if not result.is_file():
             raise ConverterError("failed", "The converted file was not created.")
         if result.stat().st_size > config.MAX_FILESIZE_MB * 1024 * 1024:
             raise _too_large()
-        return result
+        return Converted(result, download_name(title, fmt))
     except BaseException as exc:
         shutil.rmtree(output_dir, ignore_errors=True)
         if isinstance(exc, YoutubeDLError):

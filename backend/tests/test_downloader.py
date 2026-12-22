@@ -6,9 +6,11 @@ from services import downloader
 from services.downloader import (
     ConverterError,
     ProgressTracker,
+    build_options,
     check_limits,
     check_size,
     convert,
+    download_name,
     friendly_error,
     normalize_url,
     validate_options,
@@ -106,6 +108,23 @@ def test_known_oversize_is_rejected_before_download(monkeypatch):
     assert exc.value.code == "too_large"
 
 
+@pytest.mark.parametrize("title", ["../../etc/passwd", 'a/b\\c:d*e?"<>|', "x" * 500, "...", "", None])
+def test_download_name_is_safe(title):
+    name = download_name(title, "mp3")
+    assert name.endswith(".mp3") and 4 < len(name) <= 124
+    assert not set(name) & set('/\\:*?"<>|')
+
+
+def test_every_conversion_uses_the_same_format_sort(tmp_path):
+    # Different values would leak between threads; see _base_options.
+    options = [downloader._base_options()] + [
+        build_options(fmt, quality, tmp_path)
+        for fmt, qualities in downloader.QUALITIES.items()
+        for quality in qualities
+    ]
+    assert all(o["format_sort"] == options[0]["format_sort"] for o in options)
+
+
 def event(stream, done, total, status="downloading"):
     return {
         "status": status,
@@ -150,6 +169,7 @@ def fake_download(monkeypatch):
             path = options["outtmpl"]["default"].replace("%(ext)s", "mp3")
             with open(path, "wb") as out:
                 out.write(b"audio")
+            return "A title"
 
         monkeypatch.setattr(downloader, "_download", fake)
         monkeypatch.setattr(downloader, "RETRY_DELAY_SECONDS", 0)
@@ -161,7 +181,8 @@ def fake_download(monkeypatch):
 def test_refused_link_is_retried(fake_download, tmp_path):
     calls = fake_download(["HTTP Error 403: Forbidden", None])
     result = convert(CANONICAL, "mp3", "192", tmp_path / "job", lambda _: None)
-    assert result.read_bytes() == b"audio"
+    assert result.path.read_bytes() == b"audio"
+    assert result.filename == "A title.mp3"
     assert len(calls) == 2
 
 
