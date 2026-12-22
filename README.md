@@ -6,11 +6,12 @@ React + Vite frontend, FastAPI + yt-dlp + FFmpeg backend.
 > **Personal use only.** Use this with content you have the right to download:
 > your own uploads, Creative Commons videos, or videos you have permission for.
 
-**Status:** Phase 3 (command line, and an API with background jobs). The web UI comes next.
+**Status:** Phase 4 (working web app). Rate limiting, automatic cleanup and Docker come next.
 
 ## Prerequisites
 
 - Python 3.11+
+- Node.js 20.19+, 22.12+ or newer
 - FFmpeg on your PATH
   - Windows: `winget install --id Gyan.FFmpeg.Essentials -e`
   - macOS: `brew install ffmpeg`
@@ -35,6 +36,21 @@ Settings are optional. To change any, copy `.env.example` to `.env` and edit it.
 ```
 
 Run a single worker (the default): jobs are kept in memory.
+
+## Run the web page
+
+In a second terminal, starting from the project folder:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Then open <http://localhost:5173>. If the API runs somewhere else, copy `.env.example` to
+`.env` in `frontend` and change `VITE_API_URL`.
+
+## API reference
 
 Interactive docs are at <http://localhost:8000/docs>.
 
@@ -72,6 +88,14 @@ reports this as a `blocked` error. Wait a while before trying again.
 
 ## Run the tests
 
+From `backend`:
+
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
+```
+
+From `frontend`:
+
+```powershell
+npm test
 ```

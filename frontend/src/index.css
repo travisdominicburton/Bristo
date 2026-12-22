@@ -1,0 +1,111 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: dark;
+  --bg: #101110;
+  --surface: #191b18;
+  --raised: #252823;
+  --line: #343830;
+  --text: #f1f3ee;
+  --muted: #a3aa9f;
+  --accent: #c5f25a;
+  --accent-hover: #d5fa7a;
+  --on-accent: #16200a;
+  --accent-text: #c5f25a;
+  --danger: #ff9a89;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f4f5f1;
+  --surface: #ffffff;
+  --raised: #e9ece4;
+  --line: #d3d8cc;
+  --text: #171a15;
+  --muted: #596054;
+  --accent: #b5e63f;
+  --accent-hover: #a5d62f;
+  --on-accent: #16200a;
+  --accent-text: #45620a;
+  --danger: #a92f1b;
+}
+
+@theme inline {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-accent-text: var(--accent-text);
+  --color-danger: var(--danger);
+  --animate-enter: enter 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-sweep: sweep 1.3s ease-in-out infinite;
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  @keyframes sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(350%);
+    }
+  }
+}
+
+@layer base {
+  html {
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    @apply bg-bg font-sans text-text antialiased;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-accent px-6 text-base font-semibold text-on-accent transition hover:bg-accent-hover active:scale-[0.99] disabled:bg-raised disabled:text-muted;
+  }
+
+  .btn-quiet {
+    @apply flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium text-muted transition hover:bg-raised hover:text-text disabled:opacity-50;
+  }
+
+  .btn-icon {
+    @apply grid size-11 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-raised hover:text-text;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  /* Conversion has no percentage, so its bar still needs to show that work is happening. */
+  .animate-sweep {
+    animation-duration: 4s !important;
+  }
+}
