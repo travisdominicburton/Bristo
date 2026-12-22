@@ -1,0 +1,178 @@
+import pytest
+from yt_dlp.utils import DownloadError
+
+import config
+from services import downloader
+from services.downloader import (
+    ConverterError,
+    ProgressTracker,
+    check_limits,
+    check_size,
+    convert,
+    friendly_error,
+    normalize_url,
+    validate_options,
+)
+
+VIDEO_ID = "aqz-KE-bpKQ"
+CANONICAL = f"https://www.youtube.com/watch?v={VIDEO_ID}"
+
+
+@pytest.mark.parametrize("url", [
+    CANONICAL,
+    f"  http://youtube.com/watch?v={VIDEO_ID}  ",
+    f"https://m.youtube.com/watch?list=PL123&v={VIDEO_ID}&t=10s",
+    f"https://music.youtube.com/watch?v={VIDEO_ID}",
+    f"https://youtu.be/{VIDEO_ID}?si=abc",
+    f"https://www.youtube.com/shorts/{VIDEO_ID}",
+    f"https://WWW.YOUTUBE.COM/live/{VIDEO_ID}",
+])
+def test_valid_urls_become_canonical(url):
+    assert normalize_url(url) == CANONICAL
+
+
+@pytest.mark.parametrize("url", [
+    "",
+    "not a url",
+    "https://",
+    "https://[bad",
+    f"ftp://youtube.com/watch?v={VIDEO_ID}",
+    f"file:///watch?v={VIDEO_ID}",
+    f"https://example.com/watch?v={VIDEO_ID}",
+    f"https://youtube.com.evil.com/watch?v={VIDEO_ID}",
+    f"https://evilyoutube.com/watch?v={VIDEO_ID}",
+    f"https://youtube.com@evil.com/watch?v={VIDEO_ID}",
+    f"https://user@youtube.com/watch?v={VIDEO_ID}",
+    f"https://youtube.com:8080/watch?v={VIDEO_ID}",
+    f"https://youtube.com:bad/watch?v={VIDEO_ID}",
+    "https://www.youtube.com/",
+    "https://www.youtube.com/watch",
+    "https://www.youtube.com/watch?v=short",
+    "https://www.youtube.com/playlist?list=PL123",
+    "https://youtu.be/",
+])
+def test_invalid_urls_are_rejected(url):
+    with pytest.raises(ConverterError) as exc:
+        normalize_url(url)
+    assert exc.value.code == "invalid_url"
+
+
+@pytest.mark.parametrize("fmt,quality,code", [
+    ("wav", "192", "invalid_format"),
+    ("mp3", "720", "invalid_quality"),
+    ("mp4", "192", "invalid_quality"),
+])
+def test_invalid_options(fmt, quality, code):
+    with pytest.raises(ConverterError) as exc:
+        validate_options(fmt, quality)
+    assert exc.value.code == code
+
+
+@pytest.mark.parametrize("raw,code", [
+    ("ERROR: [youtube] x: Private video. Sign in if you've been granted access", "private"),
+    ("Sign in to confirm your age. This video may be inappropriate", "age_restricted"),
+    ("Sign in to confirm you're not a bot", "blocked"),
+    ("unable to download video data: HTTP Error 403: Forbidden", "blocked"),
+    ("This video is unavailable", "unavailable"),
+    ("<urlopen error [Errno 11001] getaddrinfo failed>", "network"),
+    ("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed", "network"),
+    ("Postprocessing: ffprobe and ffmpeg not found", "ffmpeg"),
+    ("something nobody has seen before", "failed"),
+])
+def test_friendly_errors(raw, code):
+    assert friendly_error(raw).code == code
+
+
+@pytest.mark.parametrize("info,code", [
+    ({"duration": config.MAX_DURATION_SECONDS + 1}, "too_long"),
+    ({"is_live": True}, "live"),
+    ({"live_status": "is_upcoming"}, "live"),
+])
+def test_limits(info, code):
+    with pytest.raises(ConverterError) as exc:
+        check_limits(info)
+    assert exc.value.code == code
+
+
+def test_duration_at_limit_is_allowed():
+    check_limits({"duration": config.MAX_DURATION_SECONDS})
+
+
+def test_known_oversize_is_rejected_before_download(monkeypatch):
+    monkeypatch.setattr(config, "MAX_FILESIZE_MB", 1)
+    check_size([{"filesize": 1024 * 1024}, {}])
+    with pytest.raises(ConverterError) as exc:
+        check_size([{"filesize": 1024 * 1024}, {"filesize_approx": 1}])
+    assert exc.value.code == "too_large"
+
+
+def event(stream, done, total, status="downloading"):
+    return {
+        "status": status,
+        "info_dict": {"format_id": stream},
+        "downloaded_bytes": done,
+        "total_bytes": total,
+    }
+
+
+def test_progress_is_weighted_across_streams():
+    seen = []
+    streams = [{"format_id": "v", "filesize": 900}, {"format_id": "a", "filesize": 100}]
+    tracker = ProgressTracker(streams, seen.append)
+    tracker.on_download(event("v", 450, 900))
+    tracker.on_download(event("v", 900, 900, "finished"))
+    tracker.on_download(event("a", 0, 100))
+    tracker.on_download(event("a", 100, 100, "finished"))
+    tracker.on_postprocess({"status": "started", "postprocessor": "Merger"})
+    assert [p.percent for p in seen] == [45.0, 90.0, 90.0, 100.0, 100.0]
+    assert seen[-1].status == "converting"
+
+
+def test_download_stops_past_size_limit(monkeypatch):
+    monkeypatch.setattr(config, "MAX_FILESIZE_MB", 1)
+    tracker = ProgressTracker([{"format_id": "a"}], lambda _: None)
+    with pytest.raises(ConverterError) as exc:
+        tracker.on_download(event("a", 2 * 1024 * 1024, None))
+    assert exc.value.code == "too_large"
+
+
+@pytest.fixture
+def fake_download(monkeypatch):
+    """Replace the network call with scripted outcomes; None means success."""
+    calls = []
+
+    def install(outcomes):
+        def fake(url, options, on_progress):
+            outcome = outcomes[len(calls)]
+            calls.append(url)
+            if outcome:
+                raise DownloadError(outcome)
+            path = options["outtmpl"]["default"].replace("%(ext)s", "mp3")
+            with open(path, "wb") as out:
+                out.write(b"audio")
+
+        monkeypatch.setattr(downloader, "_download", fake)
+        monkeypatch.setattr(downloader, "RETRY_DELAY_SECONDS", 0)
+        return calls
+
+    return install
+
+
+def test_refused_link_is_retried(fake_download, tmp_path):
+    calls = fake_download(["HTTP Error 403: Forbidden", None])
+    result = convert(CANONICAL, "mp3", "192", tmp_path / "job", lambda _: None)
+    assert result.read_bytes() == b"audio"
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("message,code,attempts", [
+    ("HTTP Error 403: Forbidden", "blocked", downloader.MAX_ATTEMPTS),
+    ("This video is unavailable", "unavailable", 1),
+])
+def test_failure_cleans_up(fake_download, tmp_path, message, code, attempts):
+    calls = fake_download([message] * downloader.MAX_ATTEMPTS)
+    with pytest.raises(ConverterError) as exc:
+        convert(CANONICAL, "mp3", "192", tmp_path / "job", lambda _: None)
+    assert exc.value.code == code
+    assert len(calls) == attempts
+    assert not (tmp_path / "job").exists()
