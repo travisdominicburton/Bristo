@@ -18,6 +18,26 @@ export function saveJob(job, storage = globalThis.sessionStorage) {
   }
 }
 
+const LIST_KEY = 'list'
+
+export function loadList(storage = globalThis.sessionStorage) {
+  try {
+    const items = JSON.parse(storage.getItem(LIST_KEY))
+    return Array.isArray(items) ? items.filter((i) => i?.key && i.url && i.status) : []
+  } catch {
+    return []
+  }
+}
+
+export function saveList(items, storage = globalThis.sessionStorage) {
+  try {
+    if (items.length) storage.setItem(LIST_KEY, JSON.stringify(items))
+    else storage.removeItem(LIST_KEY)
+  } catch {
+    // Storage is full or blocked. The page still works, it just won't remember.
+  }
+}
+
 export function clearJob(storage = globalThis.sessionStorage) {
   try {
     storage.removeItem(KEY)

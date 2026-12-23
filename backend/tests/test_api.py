@@ -77,9 +77,9 @@ def fake_convert(url, fmt, quality, output_dir, on_progress):
     output_dir.mkdir()
     path = output_dir / f"output.{fmt}"
     path.write_bytes(b"audio")
-    on_progress(Progress("downloading", 40.0, 1000.0, 3))
+    on_progress(Progress("downloading", 40.0, 1000.0, 3, "Café"))
     time.sleep(0.1)
-    on_progress(Progress("converting", 100.0))
+    on_progress(Progress("converting", 100.0, title="Café"))
     time.sleep(0.1)
     return Converted(path, "Café.mp3")
 
@@ -93,7 +93,9 @@ def test_job_from_start_to_finish(client, monkeypatch):
     response = client.get(f"{job}/progress")
     assert response.headers["content-type"].startswith("text/event-stream")
     seen = events(response)
-    assert {"status": "downloading", "percent": 40.0, "speed": 1000.0, "eta": 3, "error": None} in seen
+    assert {"status": "downloading", "percent": 40.0, "speed": 1000.0, "eta": 3, "title": "Café",
+            "error": None} in seen
+    assert seen[-1]["title"] == "Café"
     assert [e["status"] for e in seen][-2:] == ["converting", "done"]
 
     response = client.get(f"{job}/file")

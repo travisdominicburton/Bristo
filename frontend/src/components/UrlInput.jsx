@@ -1,6 +1,6 @@
 import { CircleAlert, ClipboardPaste, Link, RotateCw, X } from 'lucide-react'
 
-export default function UrlInput({ ref, value, onChange, onPasteClick, error, onRetry }) {
+export default function UrlInput({ ref, value, onChange, onPaste, onPasteClick, error, onRetry }) {
   return (
     <div>
       <div
@@ -23,6 +23,7 @@ export default function UrlInput({ ref, value, onChange, onPasteClick, error, on
           placeholder="YouTube or TikTok link"
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          onPaste={onPaste}
           className="h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-muted sm:text-lg"
         />
         {value ? (

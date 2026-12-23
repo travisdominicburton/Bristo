@@ -40,4 +40,5 @@ class JobProgress(BaseModel):
     percent: float
     speed: float | None = None  # bytes per second
     eta: int | None = None  # seconds
+    title: str | None = None  # known once the download starts
     error: ErrorDetail | None = None

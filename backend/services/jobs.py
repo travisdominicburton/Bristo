@@ -162,7 +162,7 @@ class JobStore:
             job.result = downloader.convert(
                 job.url, job.format, job.quality, job.directory, lambda p: self._update(job, p)
             )
-            self._update(job, Progress("done", 100.0))
+            self._update(job, Progress("done", 100.0, title=job.progress.title))
         except ConversionCancelled:
             shutil.rmtree(job.directory, ignore_errors=True)
         except Exception as exc:

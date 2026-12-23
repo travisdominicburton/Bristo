@@ -39,6 +39,23 @@ export function readLink(text) {
   return { url: `https://www.youtube.com/watch?v=${id}` }
 }
 
+export const MAX_LINKS = 20
+
+/** Read a pasted list. Returns the links without repeats, and what is wrong with the rest. */
+export function readLinks(text) {
+  const links = new Set()
+  const problems = []
+  for (const part of text.split(/[\s,;]+/).filter(Boolean)) {
+    const { url, error } = readLink(part)
+    if (url) links.add(url)
+    else problems.push({ text: part, error })
+  }
+  if (links.size > MAX_LINKS) {
+    problems.push({ text: '', error: `That's ${links.size} videos. The most at once is ${MAX_LINKS}.` })
+  }
+  return { links: [...links], problems }
+}
+
 function readTikTok(host, parts) {
   if (parts[0]?.startsWith('@') && parts[1] === 'photo') {
     return { error: 'That TikTok is a photo post. Paste a link to a video.' }

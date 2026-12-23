@@ -131,6 +131,7 @@ def progress_event(job: Job) -> str:
         percent=progress.percent,
         speed=progress.speed,
         eta=progress.eta,
+        title=progress.title,
         error=ErrorDetail(code=error.code, message=error.message) if error else None,
     )
     return f"data: {event.model_dump_json()}\n\n"
