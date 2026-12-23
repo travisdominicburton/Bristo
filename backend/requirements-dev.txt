@@ -1,3 +1,8 @@
 -r requirements.txt
 pytest>=9.0
 httpx>=0.28
+# The rebuild tests use these, but not Demucs: they swap in stems they already know.
+numpy>=2.0
+scipy>=1.14
+mido>=1.3
+onnxruntime>=1.20

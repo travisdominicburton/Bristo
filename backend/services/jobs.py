@@ -9,6 +9,7 @@ import shutil
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,6 +32,7 @@ TRANSITIONS = {
     "done": set(),
     "error": set(),
 }
+FAILED = "Something went wrong while processing this video."
 
 
 class InvalidTransition(Exception):
@@ -58,8 +60,16 @@ class Job:
     def directory(self) -> Path:
         return config.DOWNLOAD_DIR / self.id
 
+    # What the job store needs to know about a kind of job. RebuildJob overrides these.
+    transitions = TRANSITIONS
+    first_status = "downloading"
+    failed_message = FAILED
+
+    def work(self, update: Callable[[Progress], None]) -> Converted:
+        return downloader.convert(self.url, self.format, self.quality, self.directory, update)
+
     def advance(self, progress: Progress) -> None:
-        if progress.status not in TRANSITIONS[self.status]:
+        if progress.status not in self.transitions[self.status]:
             raise InvalidTransition(f"{self.status} -> {progress.status}")
         self.progress = progress
         if progress.status in TERMINAL:
@@ -71,7 +81,8 @@ def last_modified(folder: Path) -> float:
 
 
 class JobStore:
-    def __init__(self, workers: int):
+    def __init__(self, workers: int, folder: Callable[[], Path] = lambda: config.DOWNLOAD_DIR):
+        self._folder = folder
         self._jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(workers, thread_name_prefix="convert")
@@ -79,7 +90,9 @@ class JobStore:
     def create(self, url: str, fmt: str, quality: str) -> Job:
         """Queue a conversion. Bad input raises here, before a job exists."""
         downloader.validate_options(fmt, quality)
-        job = Job(downloader.normalize_url(url), fmt, quality)
+        return self.submit(Job(downloader.normalize_url(url), fmt, quality))
+
+    def submit(self, job: Job) -> Job:
         with self._lock:
             self._jobs[job.id] = job
             job.future = self._pool.submit(self._run, job)
@@ -102,10 +115,10 @@ class JobStore:
             if job is None:
                 raise ConverterError("job_not_found", "This conversion no longer exists.")
             job.cancelled = True
-            job.future.cancel()
+            never_ran = job.future.cancel()
             finished = job.status == "done"
         # A running job removes its own files when it notices the cancellation.
-        if finished:
+        if finished or never_ran:
             shutil.rmtree(job.directory, ignore_errors=True)
 
     def clean_up(self) -> None:
@@ -129,9 +142,10 @@ class JobStore:
         They are left by a crash, or on Windows by a download that was still being sent
         when its job was removed.
         """
-        if not config.DOWNLOAD_DIR.is_dir():
+        root = self._folder()
+        if not root.is_dir():
             return
-        for folder in config.DOWNLOAD_DIR.iterdir():
+        for folder in root.iterdir():
             if not JOB_FOLDER.fullmatch(folder.name) or self.find(folder.name):
                 continue
             try:
@@ -158,17 +172,15 @@ class JobStore:
 
     def _run(self, job: Job) -> None:
         try:
-            self._update(job, Progress("downloading", 0.0))
-            job.result = downloader.convert(
-                job.url, job.format, job.quality, job.directory, lambda p: self._update(job, p)
-            )
+            self._update(job, Progress(job.first_status, 0.0))
+            job.result = job.work(lambda p: self._update(job, p))
             self._update(job, Progress("done", 100.0))
         except ConversionCancelled:
             shutil.rmtree(job.directory, ignore_errors=True)
         except Exception as exc:
             if not isinstance(exc, ConverterError):
                 logger.exception("Job %s failed unexpectedly", job.id)
-                exc = ConverterError("failed", "Something went wrong while processing this video.")
+                exc = ConverterError("failed", job.failed_message)
             with self._lock:
                 job.error = exc
                 job.advance(Progress("error", job.progress.percent))

@@ -45,6 +45,21 @@ its copies when you stop the backend. Files you have already
 downloaded are not touched.
 
 
+REBUILD A BEAT FOR BANDLAB
+--------------------------
+
+Do this once, in the backend folder (it is a big download):
+
+   .\.venv\Scripts\python.exe -m pip install -r requirements-rebuild.txt
+
+Then start the program as above.
+
+1. Click "Rebuild a beat" at the top.
+2. Choose an instrumental you own. Type its BPM if you know it.
+3. Tick the box, then click "Take it apart".
+4. Download the ZIP, unzip it, and open START_HERE.txt.
+
+
 STOP IT
 -------
 

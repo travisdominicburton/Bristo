@@ -6,12 +6,21 @@ const LABELS = {
   downloading: 'Downloading',
   converting: 'Converting',
   done: 'Done',
+  uploading: 'Uploading',
+  reading: 'Finding the tempo',
+  separating: 'Separating instruments',
+  drums: 'Splitting the drums',
+  instruments: 'Splitting bass and melodies',
+  notes: 'Writing out the notes',
+  packing: 'Packing the files',
+  checking: 'Checking every file',
 }
+const MEASURED = ['downloading', 'separating', 'drums', 'instruments', 'notes', 'packing', 'checking']
 
 export default function ProgressBar({ status, percent = 0, speed, eta }) {
   const looking = status === 'downloading' && percent === 0
   const label = looking ? 'Finding the best stream' : LABELS[status]
-  const indeterminate = looking || status !== 'downloading'
+  const indeterminate = looking || !MEASURED.includes(status)
   const showPercent = status === 'done' || !indeterminate
   const details = status === 'downloading' && !looking
     ? [formatSpeed(speed), eta != null && `${formatDuration(eta)} left`].filter(Boolean)

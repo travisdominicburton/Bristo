@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createJob, deleteJob, fileExists, fileUrl, getMetadata, watchJob } from './api.js'
 import FormatPicker from './components/FormatPicker.jsx'
 import JobPanel from './components/JobPanel.jsx'
+import ModeTabs from './components/ModeTabs.jsx'
+import Rebuild from './components/Rebuild.jsx'
 import RecentList from './components/RecentList.jsx'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import Toasts from './components/Toasts.jsx'
@@ -14,7 +16,10 @@ import { readLink } from './lib/youtube.js'
 const IDLE = { status: 'idle' }
 const TYPING_PAUSE_MS = 400
 
+const readMode = () => (window.location.hash === '#rebuild' ? 'rebuild' : 'convert')
+
 export default function App() {
+  const [mode, setMode] = useState(readMode)
   const [text, setText] = useState('')
   const [lookup, setLookup] = useState(IDLE)
   const [attempt, setAttempt] = useState(0)
@@ -36,6 +41,12 @@ export default function App() {
   const dismiss = useCallback((id) => setToasts((all) => all.filter((t) => t.id !== id)), [])
 
   useEffect(() => saveRecents(recents), [recents])
+
+  useEffect(() => {
+    const follow = () => setMode(readMode())
+    window.addEventListener('hashchange', follow)
+    return () => window.removeEventListener('hashchange', follow)
+  }, [])
 
   function changeText(value) {
     setText(value)
@@ -169,12 +180,17 @@ export default function App() {
       <header className="flex h-18 items-center justify-between">
         <p className="flex items-center gap-2.5 font-semibold tracking-tight">
           <img src="/favicon.svg" alt="" className="size-7" />
-          YT2MP3
+          <span className="max-sm:sr-only">YT2MP3</span>
         </p>
+        <ModeTabs mode={mode} />
         <ThemeToggle />
       </header>
 
-      <main className="flex-1 pt-10 pb-16 sm:pt-20">
+      {/* Both stay on the page, so switching doesn't lose a running job. */}
+      <main hidden={mode !== 'rebuild'} className="flex-1 pt-10 pb-16 sm:pt-20">
+        <Rebuild notify={notify} />
+      </main>
+      <main hidden={mode !== 'convert'} className="flex-1 pt-10 pb-16 sm:pt-20">
         <h1 className="mb-8 text-center text-3xl font-semibold tracking-tight text-balance sm:mb-10 sm:text-5xl">
           YouTube to MP3 or MP4
         </h1>
@@ -235,7 +251,9 @@ export default function App() {
       </main>
 
       <footer className="border-t border-line py-6 text-center text-sm text-muted">
-        Only convert videos you have the right to download.
+        {mode === 'convert'
+          ? 'Only convert videos you have the right to download.'
+          : 'Only take apart instrumentals you own or have permission to use.'}
       </footer>
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </div>
