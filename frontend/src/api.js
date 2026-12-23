@@ -46,6 +46,18 @@ export const deleteJob = (id) => request(`/api/jobs/${id}`, { method: 'DELETE' }
 
 export const fileUrl = (id) => `${BASE}/api/jobs/${id}/file`
 
+/** Finished files are deleted after a while, and when the backend restarts. */
+export async function fileExists(id) {
+  let response
+  try {
+    response = await fetch(fileUrl(id), { method: 'HEAD' })
+  } catch {
+    throw offline()
+  }
+  if (!response.ok && response.status !== 404) throw offline()
+  return response.ok
+}
+
 const MAX_RECONNECTS = 3
 
 /**

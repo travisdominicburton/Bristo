@@ -6,7 +6,7 @@ React + Vite frontend, FastAPI + yt-dlp + FFmpeg backend.
 > **Personal use only.** Use this with content you have the right to download:
 > your own uploads, Creative Commons videos, or videos you have permission for.
 
-**Status:** Phase 4 (working web app). Rate limiting, automatic cleanup and Docker come next.
+**Status:** Phase 5 (rate limits, automatic cleanup, MP3 tags). Docker comes next.
 
 ## Prerequisites
 
@@ -49,6 +49,18 @@ npm run dev
 
 Then open <http://localhost:5173>. If the API runs somewhere else, copy `.env.example` to
 `.env` in `frontend` and change `VITE_API_URL`.
+
+## Limits and cleanup
+
+All of these can be changed in `backend/.env`:
+
+- Videos up to 2 hours and files up to 1 GB.
+- Per visitor, 10 conversions and 30 lookups a minute. Beyond that the API answers `429` with a
+  `Retry-After` header.
+- Finished files are deleted after 30 minutes, and when the backend stops. Leftovers from a crash
+  are removed once they are that old. Files made with the command line are never deleted.
+
+MP3s are tagged with the title, artist and cover art.
 
 ## API reference
 

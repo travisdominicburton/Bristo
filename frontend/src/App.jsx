@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createJob, deleteJob, getMetadata, watchJob } from './api.js'
+import { createJob, deleteJob, fileExists, fileUrl, getMetadata, watchJob } from './api.js'
 import FormatPicker from './components/FormatPicker.jsx'
 import JobPanel from './components/JobPanel.jsx'
 import RecentList from './components/RecentList.jsx'
@@ -125,6 +125,21 @@ export default function App() {
     }
   }
 
+  // Check first: following the link to a deleted file would replace the page with an error.
+  async function download(event) {
+    event.preventDefault()
+    try {
+      if (await fileExists(job.id)) {
+        window.location.assign(fileUrl(job.id))
+        return
+      }
+      const error = { code: 'expired', message: 'This file has been deleted. Convert it again to download it.' }
+      setJob((j) => (j?.key === job.key ? { ...j, status: 'error', error } : j))
+    } catch (error) {
+      notify('error', error.message)
+    }
+  }
+
   function cancel() {
     stopWatching.current()
     // The job may have just finished or expired. Either way there is nothing left to stop.
@@ -168,6 +183,7 @@ export default function App() {
           <JobPanel
             key={job.key}
             job={job}
+            onDownload={download}
             onCancel={cancel}
             onRetry={() => startJob(job)}
             onReset={reset}

@@ -6,12 +6,12 @@ import DownloadButton from './DownloadButton.jsx'
 import ProgressBar from './ProgressBar.jsx'
 import VideoPreview from './VideoPreview.jsx'
 
-export default function JobPanel({ job, onCancel, onRetry, onReset }) {
+export default function JobPanel({ job, onDownload, onCancel, onRetry, onReset }) {
   const panel = useRef(null)
-  // The button that started this is gone, so move focus here for keyboard users.
-  useEffect(() => panel.current.focus(), [])
-
   const failed = job.status === 'error'
+  // The button that was pressed is gone by now, so move focus here for keyboard users.
+  useEffect(() => panel.current.focus(), [failed])
+
   const done = job.status === 'done'
   return (
     <section
@@ -32,7 +32,7 @@ export default function JobPanel({ job, onCancel, onRetry, onReset }) {
 
       {done && (
         <div className="space-y-2">
-          <DownloadButton href={fileUrl(job.id)} format={job.format} />
+          <DownloadButton href={fileUrl(job.id)} format={job.format} onClick={onDownload} />
           <button type="button" className="btn-quiet w-full" onClick={onReset}>Convert another</button>
         </div>
       )}
