@@ -14,6 +14,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import yt_dlp
+from mutagen import MutagenError
+from mutagen.id3 import APIC, ID3, TIT2, TPE1
 from yt_dlp.utils import YoutubeDLError, sanitize_filename
 
 import config
@@ -27,6 +29,7 @@ QUALITIES = {
 
 MAX_ATTEMPTS = 5
 RETRY_DELAY_SECONDS = 1
+MAX_COVER_BYTES = 5 * 1024 * 1024
 
 _YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
 _SHORT_HOSTS = {"youtu.be", "www.youtu.be"}
@@ -253,8 +256,8 @@ def get_metadata(url: str) -> dict:
     }
 
 
-def _download(url: str, options: dict, on_progress: ProgressCallback) -> str | None:
-    """Run one attempt and return the video title."""
+def _download(url: str, options: dict, on_progress: ProgressCallback) -> dict:
+    """Run one attempt and return what yt-dlp knows about the video."""
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=False)
         check_limits(info)
@@ -264,12 +267,10 @@ def _download(url: str, options: dict, on_progress: ProgressCallback) -> str | N
         ydl.add_progress_hook(tracker.on_download)
         ydl.add_postprocessor_hook(tracker.on_postprocess)
         ydl.process_ie_result(info, download=True)
-        return info.get("title")
+        return info
 
 
-def _download_with_retry(
-    url: str, options: dict, on_progress: ProgressCallback
-) -> str | None:
+def _download_with_retry(url: str, options: dict, on_progress: ProgressCallback) -> dict:
     """Retry with a fresh lookup when YouTube refuses the media link.
 
     Some lookups return links that answer 403 to any full download. Such a link never
@@ -283,6 +284,46 @@ def _download_with_retry(
                 raise
             logger.info("Media link refused (attempt %d of %d)", attempt, MAX_ATTEMPTS)
             time.sleep(RETRY_DELAY_SECONDS)
+
+
+def fetch_cover(video_id: str) -> bytes | None:
+    """Get the video's thumbnail as a JPEG, or None if there isn't one to be had."""
+    # The first is widescreen but missing for some videos; the second always exists.
+    for name in ("maxresdefault", "hqdefault"):
+        try:
+            with yt_dlp.YoutubeDL(_base_options()) as ydl:
+                url = f"https://i.ytimg.com/vi/{video_id}/{name}.jpg"
+                with ydl.urlopen(url) as response:
+                    image = response.read(MAX_COVER_BYTES + 1)
+        except (YoutubeDLError, OSError) as exc:
+            logger.info("No %s thumbnail: %s", name, exc)
+            continue
+        if image.startswith(b"\xff\xd8") and len(image) <= MAX_COVER_BYTES:
+            return image
+    return None
+
+
+def tag_mp3(path: Path, title: str | None, artist: str | None, cover: bytes | None) -> None:
+    tags = ID3()
+    if title:
+        tags.add(TIT2(text=title))
+    if artist:
+        tags.add(TPE1(text=artist))
+    if cover:
+        tags.add(APIC(mime="image/jpeg", type=3, desc="Cover", data=cover))  # 3 = front
+    # Windows Explorer and some older players can't read version 2.4.
+    tags.update_to_v23()
+    tags.save(path, v2_version=3)
+
+
+def _add_tags(path: Path, url: str, info: dict) -> None:
+    """Tags are a bonus: without them the file still plays, so failures are only logged."""
+    video_id = url[-11:]
+    artist = info.get("artist") or info.get("uploader")
+    try:
+        tag_mp3(path, info.get("title"), artist, fetch_cover(video_id))
+    except (MutagenError, OSError):
+        logger.warning("Couldn't tag %s", path, exc_info=True)
 
 
 def _release_files(exc: BaseException | None) -> None:
@@ -306,13 +347,15 @@ def convert(
     validate_options(fmt, quality)
     output_dir.mkdir(parents=True)
     try:
-        title = _download_with_retry(url, build_options(fmt, quality, output_dir), on_progress)
+        info = _download_with_retry(url, build_options(fmt, quality, output_dir), on_progress)
         result = output_dir / f"output.{fmt}"
         if not result.is_file():
             raise ConverterError("failed", "The converted file was not created.")
+        if fmt == "mp3":
+            _add_tags(result, url, info)
         if result.stat().st_size > config.MAX_FILESIZE_MB * 1024 * 1024:
             raise _too_large()
-        return Converted(result, download_name(title, fmt))
+        return Converted(result, download_name(info.get("title"), fmt))
     except BaseException as exc:
         expected = isinstance(exc, (ConverterError, ConversionCancelled, YoutubeDLError))
         if isinstance(exc, Exception) and not expected:

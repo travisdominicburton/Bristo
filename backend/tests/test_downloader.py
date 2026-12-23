@@ -1,4 +1,9 @@
+import io
+
 import pytest
+import yt_dlp
+from mutagen import MutagenError
+from mutagen.id3 import ID3
 from yt_dlp.utils import DownloadError
 
 import config
@@ -11,12 +16,15 @@ from services.downloader import (
     check_size,
     convert,
     download_name,
+    fetch_cover,
     friendly_error,
     normalize_url,
+    tag_mp3,
     validate_options,
 )
 
 VIDEO_ID = "aqz-KE-bpKQ"
+JPEG = b"\xff\xd8 picture"
 CANONICAL = f"https://www.youtube.com/watch?v={VIDEO_ID}"
 
 
@@ -169,10 +177,11 @@ def fake_download(monkeypatch):
             path = options["outtmpl"]["default"].replace("%(ext)s", "mp3")
             with open(path, "wb") as out:
                 out.write(b"audio")
-            return "A title"
+            return {"title": "A title", "uploader": "Someone"}
 
         monkeypatch.setattr(downloader, "_download", fake)
         monkeypatch.setattr(downloader, "RETRY_DELAY_SECONDS", 0)
+        monkeypatch.setattr(downloader, "fetch_cover", lambda video_id: JPEG)
         return calls
 
     return install
@@ -181,7 +190,7 @@ def fake_download(monkeypatch):
 def test_refused_link_is_retried(fake_download, tmp_path):
     calls = fake_download(["HTTP Error 403: Forbidden", None])
     result = convert(CANONICAL, "mp3", "192", tmp_path / "job", lambda _: None)
-    assert result.path.read_bytes() == b"audio"
+    assert result.path.read_bytes().endswith(b"audio")
     assert result.filename == "A title.mp3"
     assert len(calls) == 2
 
@@ -219,3 +228,54 @@ def test_cleanup_works_while_the_partial_file_is_open(monkeypatch, tmp_path):
     with pytest.raises(ConverterError):
         convert(CANONICAL, "mp3", "192", tmp_path / "job", lambda _: None)
     assert not (tmp_path / "job").exists()
+
+
+def test_tags_are_written_and_keep_the_audio(tmp_path):
+    path = tmp_path / "a.mp3"
+    path.write_bytes(b"audio")
+    tag_mp3(path, "Café 日本", "Someone", JPEG)
+    tags = ID3(path, translate=False)
+    assert tags.version == (2, 3, 0)
+    assert tags["TIT2"].text == ["Café 日本"]
+    assert tags["TPE1"].text == ["Someone"]
+    assert tags.getall("APIC")[0].data == JPEG
+    assert path.read_bytes().endswith(b"audio")
+
+
+def test_mp3_is_tagged_from_the_video(fake_download, tmp_path):
+    fake_download([None])
+    result = convert(CANONICAL, "mp3", "192", tmp_path / "job", lambda _: None)
+    tags = ID3(result.path)
+    assert (tags["TIT2"].text, tags["TPE1"].text) == (["A title"], ["Someone"])
+
+
+def test_tagging_failure_does_not_lose_the_file(fake_download, monkeypatch, tmp_path):
+    fake_download([None])
+
+    def fail(*_):
+        raise MutagenError("bad file")
+
+    monkeypatch.setattr(downloader, "tag_mp3", fail)
+    result = convert(CANONICAL, "mp3", "192", tmp_path / "job", lambda _: None)
+    assert result.path.read_bytes() == b"audio"
+
+
+@pytest.mark.parametrize("answers,expected", [
+    ([JPEG], JPEG),
+    ([OSError("404"), JPEG], JPEG),
+    ([b"<html>", JPEG], JPEG),
+    ([OSError("404"), OSError("404")], None),
+])
+def test_cover_falls_back(monkeypatch, answers, expected):
+    remaining = list(answers)
+
+    def urlopen(self, url):
+        assert url.startswith(f"https://i.ytimg.com/vi/{VIDEO_ID}/")
+        answer = remaining.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(answer)
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "urlopen", urlopen)
+    assert fetch_cover(VIDEO_ID) == expected
+    assert remaining == []
