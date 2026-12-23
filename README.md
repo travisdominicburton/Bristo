@@ -1,4 +1,4 @@
-# YT2MP3
+# Bristo
 
 Paste a YouTube or TikTok link, pick MP3 or MP4, and download the converted file.
 Up to 20 links can be converted together: paste them all at once, or one per line.
