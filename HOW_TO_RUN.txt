@@ -1,0 +1,102 @@
+HOW TO RUN YT2MP3
+=================
+
+The program has two parts, the backend and the web page.
+Both must be running at the same time, each in its own window.
+
+
+START IT
+--------
+
+1. Open PowerShell (Start menu, type PowerShell, press Enter).
+   Paste these two lines, one at a time, pressing Enter after each:
+
+   cd "$HOME\Desktop\YT2MP3\backend"
+
+   .\.venv\Scripts\python.exe -m uvicorn main:app --port 8000 --timeout-graceful-shutdown 3
+
+   Wait for "Application startup complete". Leave this window open.
+
+2. Open a SECOND PowerShell window and paste these two lines:
+
+   cd "$HOME\Desktop\YT2MP3\frontend"
+
+   npm.cmd run dev
+
+   Wait for the line that shows http://localhost:5173
+   Leave this window open too.
+
+3. Open your web browser and go to:
+
+   http://localhost:5173
+
+
+USE IT
+------
+
+1. Paste a YouTube link.
+2. Pick MP3 or MP4, and the quality.
+3. Click Convert, wait for it to finish, then click Download.
+
+The file goes to your browser's normal Downloads folder.
+Download it within 30 minutes. After that the program deletes its own
+copy, and you would have to convert the video again. It also deletes
+its copies when you stop the backend. Files you have already
+downloaded are not touched.
+
+
+STOP IT
+-------
+
+Click each PowerShell window and press Ctrl+C.
+
+
+IF SOMETHING GOES WRONG
+-----------------------
+
+"Can't reach the converter"
+   The backend window (step 1) is closed or shows an error.
+   Do step 1 again.
+
+"FFmpeg is missing or couldn't convert this video"
+   Close both PowerShell windows and start again. If it still happens,
+   run this, then open new windows:
+   winget install --id Gyan.FFmpeg.Essentials -e
+
+"YouTube is temporarily limiting requests" or "YouTube refused the request"
+   Wait a while, then try again.
+
+Port 8000 or 5173 is already in use
+   The program is probably already running in another window.
+   Close that window and try again.
+
+YouTube links stop working weeks or months from now
+   YouTube changes often. Update the downloader from the backend folder:
+   .\.venv\Scripts\python.exe -m pip install -U yt-dlp
+
+
+SETTING IT UP ON ANOTHER COMPUTER
+---------------------------------
+
+Skip this part if the program already runs on your computer.
+
+1. Install Python 3.11 or newer, Node.js 22.12 or newer, and FFmpeg
+   (the winget command above).
+
+2. Copy the project folder, but leave out these two folders:
+   backend\.venv
+   frontend\node_modules
+
+3. In PowerShell, in the backend folder:
+
+   python -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+4. In PowerShell, in the frontend folder:
+
+   npm.cmd install
+
+5. Follow START IT above, using the folder's location on that computer.
+
+
+Only convert videos you have the right to download.
