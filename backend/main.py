@@ -1,6 +1,9 @@
 """FastAPI app: routes, CORS, and error responses."""
 
 import asyncio
+import logging
+import math
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -9,6 +12,10 @@ from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from limits import parse_many
+from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 
 import config
 from models import ErrorDetail, ErrorResponse, JobCreated, JobProgress, JobRequest, Metadata
@@ -16,10 +23,13 @@ from services import downloader
 from services.downloader import ConverterError
 from services.jobs import TERMINAL, Job, JobStore
 
+logger = logging.getLogger(__name__)
+
 MEDIA_TYPES = {"mp3": "audio/mpeg", "mp4": "video/mp4"}
 
 PROGRESS_INTERVAL_SECONDS = 0.25
 KEEPALIVE_SECONDS = 15
+CLEANUP_INTERVAL_SECONDS = 60
 
 # Anything not listed is a problem with the video or the link: 422.
 ERROR_STATUS = {
@@ -35,14 +45,31 @@ ERROR_STATUS = {
 
 jobs = JobStore(config.MAX_CONCURRENT_JOBS)
 
+# slowapi only logs a limit it can't read and then allows everything, so check them here.
+for rate in (config.JOB_RATE_LIMIT, config.METADATA_RATE_LIMIT):
+    parse_many(rate)
+limiter = Limiter(key_func=get_remote_address)
+
+
+async def clean_up_regularly() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(jobs.clean_up)
+        except Exception:
+            logger.exception("Cleanup failed; trying again later")
+        await asyncio.sleep(CLEANUP_INTERVAL_SECONDS)
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    cleanup = asyncio.create_task(clean_up_regularly())
     yield
+    cleanup.cancel()
     await asyncio.to_thread(jobs.shutdown)
 
 
 app = FastAPI(title="YT2MP3", lifespan=lifespan, responses={422: {"model": ErrorResponse}})
+app.state.limiter = limiter
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.ALLOWED_ORIGINS,
@@ -67,17 +94,32 @@ async def handle_validation_error(_: Request, exc: RequestValidationError) -> JS
     return error_response(422, "invalid_request", f"Missing or invalid: {fields}.")
 
 
+@app.exception_handler(RateLimitExceeded)
+async def handle_rate_limit(request: Request, _: RateLimitExceeded) -> JSONResponse:
+    limit, keys = request.state.view_rate_limit
+    reset_time = limiter.limiter.get_window_stats(limit, *keys).reset_time
+    wait = max(1, math.ceil(reset_time - time.time()))
+    unit = "second" if wait == 1 else "seconds"
+    response = error_response(
+        429, "rate_limited", f"Too many requests. Try again in {wait} {unit}."
+    )
+    response.headers["Retry-After"] = str(wait)
+    return response
+
+
 # Plain functions, not async, so FastAPI runs their blocking work in a thread.
 
 
 @app.get("/api/metadata", response_model=Metadata)
-def get_metadata(url: Annotated[str, Query(max_length=2048)]) -> dict:
+@limiter.limit(lambda: config.METADATA_RATE_LIMIT)
+def get_metadata(request: Request, url: Annotated[str, Query(max_length=2048)]) -> dict:
     return downloader.get_metadata(url)
 
 
 @app.post("/api/jobs", status_code=202)
-def create_job(request: JobRequest) -> JobCreated:
-    return JobCreated(job_id=jobs.create(request.url, request.format, request.quality).id)
+@limiter.limit(lambda: config.JOB_RATE_LIMIT)
+def create_job(request: Request, body: JobRequest) -> JobCreated:
+    return JobCreated(job_id=jobs.create(body.url, body.format, body.quality).id)
 
 
 def progress_event(job: Job) -> str:
@@ -123,11 +165,15 @@ async def get_progress(job_id: str) -> StreamingResponse:
     )
 
 
+# HEAD lets the page check that a file still exists before it starts the download.
+@app.head("/api/jobs/{job_id}/file", include_in_schema=False)
 @app.get("/api/jobs/{job_id}/file", response_class=FileResponse)
 def get_file(job_id: str) -> FileResponse:
     job = jobs.get(job_id)
     if job.status != "done":
         raise ConverterError("not_ready", "This file isn't ready to download.")
+    if not job.result.path.is_file():
+        raise ConverterError("job_not_found", "This file no longer exists.")
     return FileResponse(
         job.result.path, media_type=MEDIA_TYPES[job.format], filename=job.result.filename
     )

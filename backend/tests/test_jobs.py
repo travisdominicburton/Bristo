@@ -1,3 +1,4 @@
+import os
 import threading
 import time
 
@@ -123,3 +124,77 @@ def test_deleted_queued_job_never_runs(store, paused):
     wait_for(lambda: first.status == "done")
     assert second.future.cancelled()
     assert not second.directory.exists()
+
+
+def test_finished_jobs_expire(store, paused, monkeypatch):
+    job = store.create(URL, "mp3", "192")
+    wait_for(lambda: job.progress.percent == 50.0)
+    monkeypatch.setattr(config, "FILE_TTL_MINUTES", 0)
+    store.clean_up()
+    assert store.find(job.id) is job  # still running
+    paused.set()
+    wait_for(lambda: job.status == "done")
+
+    monkeypatch.setattr(config, "FILE_TTL_MINUTES", 30)
+    store.clean_up()
+    assert job.result.path.is_file()
+    job.finished_at -= 30 * 60
+    store.clean_up()
+    assert store.find(job.id) is None
+    assert not job.directory.exists()
+
+
+def test_failed_jobs_expire(store, monkeypatch):
+    def fail(*_):
+        raise ConverterError("private", "message")
+
+    monkeypatch.setattr(downloader, "convert", fail)
+    job = store.create(URL, "mp3", "192")
+    wait_for(lambda: job.status == "error")
+    job.finished_at -= 30 * 60
+    store.clean_up()
+    assert store.find(job.id) is None
+
+
+def test_only_old_abandoned_job_folders_are_removed(store, tmp_path):
+    hour_ago = time.time() - 3600
+    old, recent, active, cli = "a" * 32, "b" * 32, "c" * 32, "cli-" + "d" * 32
+    for name in (old, recent, active, cli, "holiday"):
+        file = tmp_path / name / "output.mp3"
+        file.parent.mkdir()
+        file.write_bytes(b"data")
+        if name != active:
+            os.utime(file, (hour_ago, hour_ago))
+        if name != recent:
+            os.utime(file.parent, (hour_ago, hour_ago))
+    store.clean_up()
+    assert {p.name for p in tmp_path.iterdir()} == {recent, active, cli, "holiday"}
+
+
+def test_cleanup_without_a_download_folder(store, monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "DOWNLOAD_DIR", tmp_path / "missing")
+    store.clean_up()
+
+
+def test_shutdown_removes_finished_files(store, paused):
+    paused.set()
+    job = store.create(URL, "mp3", "192")
+    wait_for(lambda: job.status == "done")
+    store.shutdown()
+    assert not job.directory.exists()
+
+
+def test_file_still_being_sent_when_it_expires_is_removed_later(store, paused):
+    paused.set()
+    job = store.create(URL, "mp3", "192")
+    wait_for(lambda: job.status == "done")
+    hour_ago = time.time() - 3600
+    os.utime(job.result.path, (hour_ago, hour_ago))
+    os.utime(job.directory, (hour_ago, hour_ago))
+    job.finished_at -= 3600
+    with job.result.path.open("rb") as sending:
+        store.clean_up()
+        assert store.find(job.id) is None
+        assert sending.read() == b"data"
+    store.clean_up()
+    assert not job.directory.exists()

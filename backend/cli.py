@@ -38,7 +38,8 @@ def main() -> int:
         validate_options(args.format, quality)
         meta = get_metadata(args.url)
         print(f"{meta['title']} by {meta['uploader']} ({meta['duration']}s)")
-        output_dir = config.DOWNLOAD_DIR / uuid.uuid4().hex
+        # The prefix keeps the API's automatic cleanup away from these files.
+        output_dir = config.DOWNLOAD_DIR / f"cli-{uuid.uuid4().hex}"
         result = convert(args.url, args.format, quality, output_dir, show_progress)
     except ConverterError as exc:
         print(f"\nError [{exc.code}]: {exc.message}", file=sys.stderr)

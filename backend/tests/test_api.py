@@ -12,6 +12,7 @@ from services.downloader import Converted, ConverterError, Progress
 from services.jobs import JobStore
 
 URL = "https://youtu.be/aqz-KE-bpKQ"
+ORIGIN = {"Origin": "http://localhost:5173"}
 BODY = {"url": URL, "format": "mp3", "quality": "192"}
 
 
@@ -21,6 +22,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "PROGRESS_INTERVAL_SECONDS", 0.01)
     store = JobStore(workers=1)
     monkeypatch.setattr(main, "jobs", store)
+    main.limiter.reset()
     yield TestClient(main.app)
     store.shutdown()
 
@@ -138,3 +140,48 @@ def test_env_file_does_not_override_environment(tmp_path, monkeypatch):
     assert os.environ["YT_TEST_SET"] == "real"
     assert os.environ["YT_TEST_NEW"] == "a=b"
     assert not any("YT_TEST_NO" in key for key in os.environ)
+
+
+@pytest.mark.parametrize("setting,send", [
+    ("JOB_RATE_LIMIT", lambda c: c.post("/api/jobs", json=BODY, headers=ORIGIN)),
+    ("METADATA_RATE_LIMIT", lambda c: c.get("/api/metadata", params={"url": URL}, headers=ORIGIN)),
+])
+def test_rate_limits(client, monkeypatch, setting, send):
+    monkeypatch.setattr(config, setting, "2/minute")
+    monkeypatch.setattr(downloader, "convert", raising("private"))
+    monkeypatch.setattr(downloader, "get_metadata", raising("private"))
+    assert 429 not in [send(client).status_code for _ in range(2)]
+    response = send(client)
+    assert response.status_code == 429
+    assert response.json()["error"]["code"] == "rate_limited"
+    assert 1 <= int(response.headers["retry-after"]) <= 60
+    # Without this header the page couldn't read the message.
+    assert response.headers["access-control-allow-origin"] == ORIGIN["Origin"]
+
+
+def test_file_can_be_checked_before_downloading(client, monkeypatch):
+    monkeypatch.setattr(downloader, "convert", fake_convert)
+    job_id = client.post("/api/jobs", json=BODY).json()["job_id"]
+    client.get(f"/api/jobs/{job_id}/progress")
+    file = f"/api/jobs/{job_id}/file"
+    response = client.head(file)
+    assert (response.status_code, response.content) == (200, b"")
+    main.jobs.get(job_id).result.path.unlink()
+    assert client.head(file).status_code == 404
+    assert client.get(file).status_code == 404
+
+
+def test_cleanup_runs_while_the_app_is_up_and_survives_errors(client, monkeypatch):
+    calls = []
+
+    def clean_up():
+        calls.append(1)
+        raise RuntimeError("disk trouble")
+
+    monkeypatch.setattr(main, "CLEANUP_INTERVAL_SECONDS", 0.01)
+    monkeypatch.setattr(main.jobs, "clean_up", clean_up)
+    with client:
+        deadline = time.monotonic() + 5
+        while len(calls) < 3 and time.monotonic() < deadline:
+            time.sleep(0.01)
+    assert len(calls) >= 3
