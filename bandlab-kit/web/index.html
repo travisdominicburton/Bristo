@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BandLab Kit Maker</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap">
+<script>
+// The theme is chosen on the converter page and shared.
+try { if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light' } catch {}
+</script>
+<style>
+:root{--bg:#101110;--panel:#191b18;--raised:#252823;--line:#343830;--edge:#4b5145;--text:#f1f3ee;--soft:#a3aa9f;--accent:#c5f25a;--ring:#c5f25a;--on:#16200a;--drums:#f2b36b;--bass:#ff7d78;--melodic:#83dfce;--fx:#a9a5f5;--bad:#ff9a89;color-scheme:dark}
+[data-theme=light]{--bg:#f4f5f1;--panel:#fff;--raised:#e9ece4;--line:#d3d8cc;--edge:#a9b0a0;--text:#171a15;--soft:#596054;--accent:#b5e63f;--ring:#45620a;--drums:#c77a1c;--bass:#d1443d;--melodic:#1f8d7a;--fx:#6a63cf;--bad:#a92f1b;color-scheme:light}
+header{max-width:1080px;margin:0 auto;padding:0 20px;min-height:72px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-.02em}.brand img{width:28px;height:28px}
+nav{display:flex;gap:4px;padding:4px;border:1px solid var(--line);background:var(--panel);border-radius:12px}
+nav a{padding:8px 14px;border-radius:8px;font-size:14px;font-weight:500;color:var(--soft);text-decoration:none}
+nav a:hover{color:var(--text)}nav a[aria-current]{background:var(--raised);color:var(--text)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:36px 20px 80px}
+h1{font-size:30px;margin:0 0 4px}h2{font-size:20px;margin:34px 0 10px}
+p{margin:0 0 12px}.soft{color:var(--soft)}small{color:var(--soft)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px}
+.drop{display:block;border:2px dashed var(--edge);border-radius:10px;padding:34px 16px;text-align:center;cursor:pointer}
+.drop.over,.drop:hover,.drop:focus-within{border-color:var(--accent)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.fields{display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px;margin:18px 0}
+label.f{display:block;font-size:14px;color:var(--soft)}
+input[type=text],input[type=number]{width:100%;margin-top:4px;padding:9px 10px;border-radius:7px;border:1px solid var(--edge);background:var(--bg);color:var(--text);font:inherit}
+.check{display:flex;gap:10px;align-items:flex-start;margin-bottom:18px}.check input{margin-top:5px}
+button,.button{font:inherit;font-weight:600;border:1px solid var(--edge);border-radius:7px;background:var(--raised);color:var(--text);padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,.button:hover{border-color:var(--accent)}
+.main{background:var(--accent);color:var(--on);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.job{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.job:first-child{border:0}
+.job b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.track{display:grid;grid-template-columns:34px 34px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0 8px 10px;border-left:4px solid var(--c);margin-bottom:6px;background:var(--panel);border-radius:4px;padding-right:12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+.track button{padding:3px 0;width:32px}.track button[aria-pressed=true]{background:var(--accent);color:var(--on)}
+.track button.m[aria-pressed=true]{background:var(--bad);color:var(--bg)}
+.track.off{opacity:.45}
+.tag{font-size:13px;color:var(--soft);text-align:right}
+.map{width:100%;height:auto;display:block;border-radius:8px;border:1px solid var(--line)}
+ul{padding-left:20px;margin:0}li{margin-bottom:6px}
+.error{color:var(--bad)}
+#seek{flex:1;min-width:160px;accent-color:var(--accent)}
+[hidden]{display:none!important}
+@media(max-width:640px){.fields{grid-template-columns:1fr}.track{grid-template-columns:34px 34px 1fr}.tag{grid-column:3;text-align:left}}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand"><img src="/favicon.svg" alt="">YT2MP3</span>
+  <nav aria-label="Pages"><a href="/">MP3 / MP4</a><a href="/kits" aria-current="page">BandLab kits</a></nav>
+</header>
+<main>
+<h1>BandLab Kit Maker</h1>
+<p class="soft">Turn an instrumental into separate tracks, playable samples and MIDI. Everything runs on this computer.</p>
+
+<form id="form" class="panel">
+  <label class="drop" id="drop"><input type="file" id="file" accept=".mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.aif,.aiff"><strong id="picked">Choose an instrumental, or drop it here</strong><br><small>MP3, WAV, FLAC, M4A, OGG or AIFF, up to 10 minutes</small></label>
+  <div class="fields">
+    <label class="f">Title<input type="text" id="title" maxlength="120"></label>
+    <label class="f">BPM, if you know it<input type="number" id="bpm" min="50" max="220" step="any" placeholder="Auto"></label>
+    <label class="f">First downbeat, seconds<input type="number" id="first" min="0" max="60" step="any" placeholder="Auto"></label>
+  </div>
+  <label class="check"><input type="checkbox" id="owned"><span>I own this instrumental, or have permission to take it apart.</span></label>
+  <button class="main" id="go" disabled>Make the kit</button>
+  <p id="formError" class="error" role="alert" hidden style="margin:12px 0 0"></p>
+</form>
+
+<section id="progress" class="panel" hidden style="margin-top:20px">
+  <strong id="pTitle"></strong><div class="bar"><i id="pBar"></i></div>
+  <div class="row"><span id="pStep" class="soft" aria-live="polite" style="flex:1"></span><button id="cancel">Cancel</button></div>
+</section>
+
+<section id="result" hidden></section>
+<section id="history" hidden><h2>Your kits</h2><div class="panel" id="list"></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const nice = s => s.replaceAll('_', ' ');
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const remember = id => { try { sessionStorage.setItem('kit', id); } catch {} };
+let file = null, current = null, timer = null, player = null;
+
+async function api(path, options) {
+  let r;
+  try { r = await fetch(path, options); } catch { throw new Error("Can't reach the program. Is it still running?"); }
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}));
+    throw new Error(typeof body.detail === 'string' ? body.detail : 'Check the BPM and first downbeat, then try again.');
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+function pick(f) {
+  if (!f) return;
+  file = f;
+  $('picked').textContent = f.name;
+  $('title').value = f.name.replace(/\.[^.]+$/, '');
+  ready();
+}
+const ready = () => { $('go').disabled = !(file && $('owned').checked); };
+$('file').onchange = e => pick(e.target.files[0]);
+$('owned').onchange = ready;
+for (const n of ['dragover', 'dragleave', 'drop']) $('drop').addEventListener(n, e => {
+  e.preventDefault();
+  $('drop').classList.toggle('over', n === 'dragover');
+  if (n === 'drop') pick(e.dataTransfer.files[0]);
+});
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  $('formError').hidden = true;
+  $('go').disabled = true;
+  const data = new FormData();
+  data.append('file', file);
+  data.append('title', $('title').value);
+  data.append('owned', $('owned').checked);
+  for (const k of ['bpm', 'first']) if ($(k).value) data.append(k, $(k).value);
+  try {
+    const job = await api('/api/kits', { method: 'POST', body: data });
+    open_(job.id);
+  } catch (error) { $('formError').textContent = error.message; $('formError').hidden = false; }
+  ready();
+};
+
+$('cancel').onclick = () => remove(current);
+async function remove(id) {
+  try { await api('/api/kits/' + id, { method: 'DELETE' }); } catch (error) { alert(error.message); }
+  if (id === current) { stop(); current = null; remember(''); $('progress').hidden = $('result').hidden = true; }
+  history_();
+}
+
+function open_(id) { stop(); current = id; remember(id); $('result').hidden = true; watch(); history_(); }
+async function watch() {
+  clearTimeout(timer);
+  const id = current;
+  if (!id) return;
+  let job;
+  try { job = await api('/api/kits/' + id); }
+  catch (error) { $('pStep').textContent = error.message; timer = setTimeout(watch, 3000); return; }
+  if (id !== current) return;
+  $('progress').hidden = job.status === 'done';
+  $('pTitle').textContent = job.title;
+  $('pBar').style.width = job.percent + '%';
+  $('pStep').textContent = job.status === 'error' ? job.error : job.step + (job.status === 'working' ? `, ${job.percent}%` : '');
+  $('pStep').className = job.status === 'error' ? 'error' : 'soft';
+  $('cancel').textContent = job.status === 'error' ? 'Remove' : 'Cancel';
+  if (job.status === 'done') { show(job); history_(); }
+  else if (job.status !== 'error') timer = setTimeout(watch, 1000);
+  else history_();
+}
+
+async function history_() {
+  let jobs;
+  try { jobs = await api('/api/kits'); } catch { return; }
+  $('history').hidden = !jobs.length;
+  $('list').replaceChildren(...jobs.map(j => el('div', { className: 'job' },
+    el('b', { textContent: j.title, title: j.title }),
+    el('small', { textContent: { queued: 'Waiting', working: j.percent + '%', done: new Date(j.created * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), error: 'Failed' }[j.status] }),
+    el('button', { textContent: 'Open', onclick: () => { open_(j.id); scrollTo({ top: 0, behavior: 'smooth' }); } }),
+    el('button', { textContent: 'Delete', onclick: () => confirm(`Delete "${j.title}" and its files from this program?`) && remove(j.id) }))));
+}
+
+function stop() { if (player) { player.close(); player = null; } }
+
+function show(job) {
+  const r = job.result, box = $('result');
+  const passed = r.checks.filter(c => c.passed).length;
+  const play = el('button', { textContent: 'Play', className: 'main' });
+  const seek = el('input', { type: 'range', id: 'seek', min: 0, max: r.seconds, step: .1, value: 0 });
+  seek.setAttribute('aria-label', 'Position');
+  const time = el('small', { textContent: '0:00 / ' + clock(r.seconds) });
+  const rows = r.tracks.map((t, i) => {
+    const s = el('button', { textContent: 'S', title: 'Solo' }), m = el('button', { textContent: 'M', title: 'Mute', className: 'm' });
+    s.setAttribute('aria-label', 'Solo ' + nice(t.name)); m.setAttribute('aria-label', 'Mute ' + nice(t.name));
+    const shared = t.shared > .15 ? `shares ${Math.round(t.shared * 100)}% with ${nice(t.shared_with)}` : 'little overlap';
+    const row = el('div', { className: 'track' }, s, m,
+      el('div', {}, el('strong', { textContent: nice(t.file) }), el('br'), el('small', { textContent: t.about })),
+      el('span', { className: 'tag', textContent: `${t.notes} notes, ${shared}` }));
+    row.style.setProperty('--c', `var(--${t.family})`);
+    return { row, s, m, solo: false, mute: false };
+  });
+  const levels = () => {
+    const any = rows.some(x => x.solo);
+    rows.forEach((x, i) => {
+      const on = any ? x.solo : !x.mute;
+      x.row.classList.toggle('off', !on);
+      x.s.setAttribute('aria-pressed', x.solo); x.m.setAttribute('aria-pressed', x.mute);
+      if (player) player.gains[i].gain.setTargetAtTime(on ? 1 : 0, player.ctx.currentTime, .01);
+    });
+  };
+  rows.forEach(x => { x.s.onclick = () => { x.solo = !x.solo; levels(); }; x.m.onclick = () => { x.mute = !x.mute; levels(); }; });
+  levels();
+
+  play.onclick = async () => {
+    if (player) return player.toggle();
+    play.disabled = true; play.textContent = 'Loading';
+    try { player = await makePlayer(job.id, r, seek, time, play); levels(); player.toggle(); }
+    catch (error) { play.textContent = 'Play'; alert('The preview could not be loaded. The ZIP is not affected.'); }
+    play.disabled = false;
+  };
+  seek.oninput = () => player ? player.seek(+seek.value) : time.textContent = `${clock(+seek.value)} / ${clock(r.seconds)}`;
+
+  box.replaceChildren(
+    el('h2', { textContent: r.title }),
+    el('p', { className: 'soft', textContent: `${r.bpm} BPM, ${r.key}, ${r.bars} bars, ${clock(r.seconds)}. ${r.tracks.length} tracks and ${r.samples.length} sampler pads.` }),
+    el('p', { className: 'row' }, el('a', { className: 'button main', href: `/api/kits/${job.id}/zip`, textContent: 'Download the ZIP' }),
+      el('span', { className: passed === r.checks.length ? 'soft' : 'error', textContent: `${passed} of ${r.checks.length} file checks passed` })),
+    el('h2', { textContent: 'Listen to each part' }),
+    el('div', { className: 'row', style: 'margin-bottom:12px' }, play, seek, time), ...rows.map(x => x.row),
+    el('h2', { textContent: 'What to know about this kit' }),
+    el('div', { className: 'panel' }, el('ul', {}, ...r.limits.map(t => el('li', { textContent: t })))),
+    el('h2', { textContent: 'File checks' }),
+    el('div', { className: 'panel' }, el('ul', {}, ...r.checks.map(c => el('li', { className: c.passed ? '' : 'error', textContent: `${c.passed ? 'Passed' : 'Failed'}: ${c.name} (${c.detail})` })))));
+  box.hidden = false;
+}
+
+async function makePlayer(id, r, seek, time, button) {
+  const ctx = new AudioContext({ sampleRate: 24000 });
+  let buffers;
+  try {
+    buffers = await Promise.all(r.tracks.map(async (_, i) => {
+      const res = await fetch(`/api/kits/${id}/preview/${i}`);
+      if (!res.ok) throw new Error('missing');
+      return ctx.decodeAudioData(await res.arrayBuffer());
+    }));
+  } catch (error) { ctx.close(); throw error; }
+  const gains = buffers.map(() => { const g = ctx.createGain(); g.connect(ctx.destination); return g; });
+  let sources = [], from = +seek.value, began = 0, playing = false, closed = false;
+  const now = () => playing ? Math.min(from + ctx.currentTime - began, r.seconds) : from;
+  const halt = () => { sources.forEach(s => s.stop()); sources = []; };
+  const start = () => {
+    began = ctx.currentTime + .05;
+    sources = buffers.map((b, i) => { const s = ctx.createBufferSource(); s.buffer = b; s.connect(gains[i]); s.start(began, from); return s; });
+  };
+  const tick = () => {
+    if (closed) return;
+    const t = Math.max(0, now());
+    if (playing) { seek.value = t; if (t >= r.seconds) { halt(); playing = false; from = 0; button.textContent = 'Play'; } }
+    time.textContent = `${clock(t)} / ${clock(r.seconds)}`;
+    requestAnimationFrame(tick);
+  };
+  tick();
+  return {
+    ctx, gains,
+    toggle() { if (playing) { from = now(); halt(); playing = false; } else { ctx.resume(); start(); playing = true; } button.textContent = playing ? 'Pause' : 'Play'; },
+    seek(t) { halt(); from = t; if (playing) start(); },
+    close() { closed = true; halt(); ctx.close(); },
+  };
+}
+// Coming back from the other tab: carry on with a kit in progress, or the one that was open.
+(async () => {
+  await history_();
+  let last = '';
+  try { last = sessionStorage.getItem('kit'); } catch {}
+  const all = await api('/api/kits').catch(() => []);
+  const job = all.find(j => j.status === 'working' || j.status === 'queued') ?? all.find(j => j.id === last);
+  if (job && !current) open_(job.id);
+})();
+</script>
+</body>
+</html>
