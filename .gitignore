@@ -23,3 +23,6 @@ Thumbs.db
 .idea/
 .vscode/
 .claude/settings.local.json
+
+# Extra certificates for the Docker build; they belong to one computer
+certs/*.crt

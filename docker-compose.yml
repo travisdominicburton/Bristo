@@ -1,0 +1,14 @@
+services:
+  app:
+    build: .
+    image: yt2mp3
+    init: true
+    restart: unless-stopped
+    ports:
+      # Reachable from this computer only
+      - "127.0.0.1:${PORT:-8000}:8000"
+    env_file:
+      - path: backend/.env
+        required: false
+    environment:
+      DOWNLOAD_DIR: /app/backend/downloads

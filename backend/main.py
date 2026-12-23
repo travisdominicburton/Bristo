@@ -12,6 +12,7 @@ from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from limits import parse_many
 from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
@@ -182,3 +183,8 @@ def get_file(job_id: str) -> FileResponse:
 @app.delete("/api/jobs/{job_id}", status_code=204)
 def delete_job(job_id: str) -> None:
     jobs.delete(job_id)
+
+
+# Last, so it only gets what no route above matched.
+if config.FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=config.FRONTEND_DIR, html=True), name="page")

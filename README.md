@@ -6,7 +6,30 @@ React + Vite frontend, FastAPI + yt-dlp + FFmpeg backend.
 > **Personal use only.** Use this with content you have the right to download:
 > your own uploads, Creative Commons videos, or videos you have permission for.
 
-**Status:** Phase 5 (rate limits, automatic cleanup, MP3 tags). Docker comes next.
+**Status:** working app. It runs as a single Docker container, or directly on your computer.
+
+## Run it with Docker
+
+```powershell
+docker compose up -d --build
+```
+
+Then open <http://localhost:8000>. One container holds the page, the API and FFmpeg, so there is
+nothing else to install. Stop it with `docker compose down`.
+
+Only this computer can reach it. To use another port, set `PORT` first (`$env:PORT = "9000"`).
+Settings are read from `backend/.env` if you have one.
+
+To get a newer yt-dlp after YouTube changes something, run `docker compose build --no-cache` and
+start it again.
+
+If the build fails with `CERTIFICATE_VERIFY_FAILED`, your antivirus or company network is
+re-signing HTTPS traffic. Windows trusts its certificate but the container doesn't. Export that
+root certificate as Base-64 (`certmgr.msc`, Trusted Root Certification Authorities) to
+`certs/<name>.crt` and build again. Git ignores it. Don't share an image built this way, because
+it trusts that certificate too.
+
+The rest of this page is for running it without Docker, or working on the code.
 
 ## Prerequisites
 
@@ -37,9 +60,14 @@ Settings are optional. To change any, copy `.env.example` to `.env` and edit it.
 
 Run a single worker (the default): jobs are kept in memory.
 
-## Run the web page
+## Run it as one service
 
-In a second terminal, starting from the project folder:
+Build the page once, from `frontend`, with `npm install` and `npm run build`. The API then serves
+it at <http://localhost:8000>, so nothing else has to run. Restart the API after the first build.
+
+## Work on the web page
+
+This version updates as you edit. In a second terminal, starting from the project folder:
 
 ```powershell
 cd frontend

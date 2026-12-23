@@ -19,6 +19,8 @@ def load_env_file(path: Path) -> None:
 load_env_file(BASE_DIR / ".env")
 
 DOWNLOAD_DIR = Path(os.getenv("DOWNLOAD_DIR") or BASE_DIR / "downloads")
+# The built web page. When it exists, the API serves it too.
+FRONTEND_DIR = BASE_DIR.parent / "frontend" / "dist"
 MAX_DURATION_SECONDS = int(os.getenv("MAX_DURATION_SECONDS") or 2 * 60 * 60)
 MAX_FILESIZE_MB = int(os.getenv("MAX_FILESIZE_MB") or 1024)
 MAX_CONCURRENT_JOBS = int(os.getenv("MAX_CONCURRENT_JOBS") or 2)
