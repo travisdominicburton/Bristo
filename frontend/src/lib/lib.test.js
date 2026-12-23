@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { describeFormat, formatDuration, formatSpeed } from './format.js'
 import { addRecent } from './recents.js'
+import { clearJob, loadJob, saveJob } from './session.js'
 import { readLink } from './youtube.js'
 
 const ID = 'aqz-KE-bpKQ'
@@ -48,4 +49,23 @@ test('recent conversions are capped and never repeat', () => {
   assert.equal(list.length, 8)
   assert.equal(list[0].url, 'u8')
   assert.equal(list.filter((r) => r.url === 'u8').length, 1)
+})
+
+test('a conversion survives a visit to the other page', () => {
+  const kept = new Map()
+  const storage = {
+    getItem: (k) => kept.get(k) ?? null,
+    setItem: (k, v) => kept.set(k, v),
+    removeItem: (k) => kept.delete(k),
+  }
+  assert.equal(loadJob(storage), null)
+  const job = { key: 'k', id: 'i', video: { title: 'T' }, status: 'downloading' }
+  saveJob(job, storage)
+  assert.deepEqual(loadJob(storage), job)
+  saveJob({ key: 'k', video: {}, status: 'starting' }, storage)
+  assert.equal(loadJob(storage), null)
+  kept.set('job', 'not json')
+  assert.equal(loadJob(storage), null)
+  clearJob(storage)
+  assert.equal(kept.size, 0)
 })

@@ -8,6 +8,14 @@ React + Vite frontend, FastAPI + yt-dlp + FFmpeg backend.
 
 **Status:** working app. It runs as a single Docker container, or directly on your computer.
 
+## Run both pages
+
+The converter and the [BandLab kit maker](bandlab-kit/README.md) can share one address, with a tab for
+each. After setting up the kit maker and building the page (`npm run build` in `frontend`), run
+`bandlab-kit\Start BandLab Kit Maker.bat` and open <http://localhost:8100>.
+
+Docker runs the converter only, so the tabs don't appear there.
+
 ## Run it with Docker
 
 ```powershell

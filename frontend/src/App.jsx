@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { createJob, deleteJob, fileExists, fileUrl, getMetadata, watchJob } from './api.js'
 import FormatPicker from './components/FormatPicker.jsx'
 import JobPanel from './components/JobPanel.jsx'
 import RecentList from './components/RecentList.jsx'
 import ThemeToggle from './components/ThemeToggle.jsx'
+import Tabs from './components/Tabs.jsx'
 import Toasts from './components/Toasts.jsx'
 import UrlInput from './components/UrlInput.jsx'
 import VideoPreview from './components/VideoPreview.jsx'
 import { FORMATS } from './lib/format.js'
 import { addRecent, loadRecents, recentKey, saveRecents } from './lib/recents.js'
+import { clearJob, loadJob, saveJob } from './lib/session.js'
 import { readLink } from './lib/youtube.js'
 
 const IDLE = { status: 'idle' }
@@ -20,7 +22,7 @@ export default function App() {
   const [attempt, setAttempt] = useState(0)
   const [format, setFormat] = useState('mp3')
   const [qualities, setQualities] = useState({ mp3: FORMATS.mp3.initial, mp4: FORMATS.mp4.initial })
-  const [job, setJob] = useState(null)
+  const [job, setJob] = useState(loadJob)
   const [recents, setRecents] = useState(loadRecents)
   const [toasts, setToasts] = useState([])
   const input = useRef(null)
@@ -87,27 +89,41 @@ export default function App() {
   const stopWatching = useRef(() => {})
   useEffect(() => () => stopWatching.current(), [])
 
+  // Keep the job across visits to the other page.
+  useEffect(() => (job ? saveJob(job) : clearJob()), [job])
+
+  function follow(key, id, details) {
+    stopWatching.current()
+    stopWatching.current = watchJob(id, (change) => updateJob(key, details, change))
+  }
+
+  const resume = useEffectEvent(() => {
+    if (job?.id && job.status !== 'done' && job.status !== 'error') follow(job.key, job.id, job)
+  })
+  useEffect(() => resume(), [])
+
+  function updateJob(key, { url, format, quality, video }, change) {
+    setJob((j) => (j?.key === key ? { ...j, ...change } : j))
+    if (change.status === 'done') {
+      const { title, thumbnail } = video
+      setRecents((all) => addRecent(all, { url, format, quality, title, thumbnail }))
+      notify('success', 'Your file is ready to download.')
+    } else if (change.status === 'error') {
+      notify('error', change.error.message)
+    }
+  }
+
   async function startJob({ url, format, quality, video }) {
     const key = crypto.randomUUID()
     setJob({ key, url, format, quality, video, status: 'starting' })
 
-    function update(change) {
-      setJob((j) => (j?.key === key ? { ...j, ...change } : j))
-      if (change.status === 'done') {
-        const { title, thumbnail } = video
-        setRecents((all) => addRecent(all, { url, format, quality, title, thumbnail }))
-        notify('success', 'Your file is ready to download.')
-      } else if (change.status === 'error') {
-        notify('error', change.error.message)
-      }
-    }
-
+    const details = { url, format, quality, video }
     try {
       const id = await createJob(url, format, quality)
-      update({ id })
-      stopWatching.current = watchJob(id, update)
+      updateJob(key, details, { id })
+      follow(key, id, details)
     } catch (error) {
-      update({ status: 'error', error: { code: error.code, message: error.message } })
+      updateJob(key, details, { status: 'error', error: { code: error.code, message: error.message } })
     }
   }
 
@@ -166,11 +182,12 @@ export default function App() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 sm:px-6">
-      <header className="flex h-18 items-center justify-between">
+      <header className="flex min-h-18 flex-wrap items-center justify-between gap-x-3">
         <p className="flex items-center gap-2.5 font-semibold tracking-tight">
           <img src="/favicon.svg" alt="" className="size-7" />
           YT2MP3
         </p>
+        <Tabs />
         <ThemeToggle />
       </header>
 
