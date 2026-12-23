@@ -8,6 +8,10 @@
 frontend/dist
 backend/downloads
 backend/tests
+bandlab-kit/jobs
+bandlab-kit/models
+bandlab-kit/tests
+engine
 *.md
 *.txt
 !backend/requirements.txt

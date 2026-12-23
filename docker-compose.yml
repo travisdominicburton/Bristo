@@ -7,6 +7,13 @@ services:
     ports:
       # Reachable from this computer only
       - "127.0.0.1:${PORT:-8000}:8000"
+    # The kit maker uses the NVIDIA graphics card. Without one, delete this line:
+    # kits still work, but take much longer.
+    gpus: all
+    volumes:
+      # Shared with "Start BandLab Kit Maker.bat": finished kits and the 1.1 GB of models
+      - ./bandlab-kit/jobs:/app/bandlab-kit/jobs
+      - ./bandlab-kit/models:/app/bandlab-kit/models
     env_file:
       - path: backend/.env
         required: false

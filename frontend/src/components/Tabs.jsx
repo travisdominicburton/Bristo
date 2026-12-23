@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 const TAB = 'rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition sm:px-3.5'
 
-/** Links to the kit maker. Hidden when this address doesn't serve it, as in Docker. */
+/** Links to the kit maker. Hidden when the converter runs on its own. */
 export default function Tabs() {
   const [hasKits, setHasKits] = useState(false)
 
