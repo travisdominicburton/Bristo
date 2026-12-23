@@ -61,16 +61,17 @@ def check_zip(path, reference, names):
         midis = [f for f in files if f.startswith("03_MIDI/")]
         total = np.zeros(reference.shape, np.int32)
         right, silent = True, []
-        for f in stems + pads:
+        layers = [f for f in files if f.startswith("04_Melody_Layers/") and f.endswith(".wav")]
+        for f in stems + pads + layers:
             data = z.read(f)
             info = sf.info(io.BytesIO(data))
             right &= (info.samplerate, info.channels, info.subtype, info.format) == (SR, 2, "PCM_16", "WAV")
             pcm = sf.read(io.BytesIO(data), dtype="int16")[0]
             if np.abs(pcm).max() < 30:
                 silent.append(f)
-            if f in stems:
+            if f in stems or f in layers:
                 right &= len(pcm) == len(reference)
-                if len(pcm) == len(reference):
+                if f in stems and len(pcm) == len(reference):
                     total += pcm
         checks.append(("Every WAV is stereo, 44.1 kHz, 16-bit, and all stems are the same length", bool(right),
                        f"{len(stems)} stems of {len(reference):,} samples, {len(pads)} pads"))
@@ -92,5 +93,7 @@ def check_zip(path, reference, names):
         except ElementTree.ParseError as error:
             checks.append(("Track map opens", False, str(error)))
         want = {"01_Stems", "02_Sampler", "03_MIDI", "Track_Map.svg", "START_HERE.txt"}
-        checks.append(("ZIP holds exactly the five parts", {f.split("/")[0] for f in files} == want, ", ".join(sorted(want))))
+        if layers:
+            want.add("04_Melody_Layers")
+        checks.append(("ZIP holds exactly the right parts", {f.split("/")[0] for f in files} == want, ", ".join(sorted(want))))
     return checks

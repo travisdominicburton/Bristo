@@ -31,6 +31,11 @@ def start_here(r) -> str:
     lines.append(textwrap.fill("Import the file in 03_MIDI into a separate project, or it will double the beat. Choose an "
                                "instrument for each track. MIDI holds notes, not sounds, so it won't play these WAVs by "
                                "itself. Notes keep their detected timing and are not snapped to the grid.", 74))
+    if r["layers"]:
+        lines += ["", "OPTIONAL: THE MELODY IN LAYERS", ""]
+        lines.append(textwrap.fill("04_Melody_Layers holds the Melody stem split into "
+                                   f"{', '.join(n.replace('_', ' ') for n in r['layers'])}, with MIDI for each. They sound rougher "
+                                   "than the stem. Use the stem or the layers, not both, or the melody will play twice.", 74))
     lines += ["", "TRACKS", ""]
     for i, t in enumerate(r["tracks"], 1):
         item(f"{i:02d}", f"{t['name'].replace('_', ' ')}: {t['about']} {t['notes']} notes.")

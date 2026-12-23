@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from kit import midi, sampler, split  # noqa: E402
-from kit.audio import SR, Track, share_residual  # noqa: E402
+from kit.audio import SR, Track, loudness, share_residual  # noqa: E402
 from kit.grid import find_key, fit_grid  # noqa: E402
 from kit.notes import bass_line, find_hits, slides  # noqa: E402
 from kit.pipeline import align, to_pcm  # noqa: E402
@@ -80,6 +80,20 @@ def test_melody_layers_add_up(beat):
     tracks = split.split_melody(x, 60 / 140)
     assert len(tracks) >= 2
     assert np.abs(sum(t.audio for t in tracks) - x).max() < 1e-4
+
+
+def test_faint_parts_join_their_closest_relative(beat):
+    parts, _, _ = beat
+    hiss = np.random.default_rng(2).normal(0, .006, parts["Kick"].shape).astype(np.float32)
+    kick = split.single_drum("Kick", parts["Kick"], 36, "")
+    hat = split.single_drum("Closed_Hat", parts["Closed_Hat"], 42, "")
+    leak = split.single_drum("Crash", hiss, 49, "")
+    leak.notes = hat.notes[:4]
+    before = kick.audio.copy()
+    kept = split.fold_quiet([kick, hat, leak], loudness(parts["Kick"]))
+    assert [t.name for t in kept] == ["Kick", "Closed_Hat"]
+    assert np.array_equal(kick.audio, before)
+    assert np.allclose(hat.audio, parts["Closed_Hat"] + hiss)
 
 
 def test_stems_sum_exactly_and_never_clip(beat):

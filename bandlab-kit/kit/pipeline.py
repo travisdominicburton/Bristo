@@ -82,9 +82,8 @@ def limits(r, tracks, shares, gaps, grid, vocal_db):
     names = {t.name: loudness(t.audio) for t in tracks}
     if "Kick" not in names and any(t.family == "bass" for t in tracks):
         out.append("No separate kick was found. If the beat has one, its punch is part of the bass track.")
-    melody = [v for t, v in zip(tracks, names.values()) if t.family == "melodic"]
-    if "Ambient_Texture" in names and melody and names["Ambient_Texture"] > max(melody) - 6:
-        out.append("Ambient Texture is loud here. Some melodic sound couldn't be tied to clear notes, so it holds more than background.")
+    if r["layers"]:
+        out.append("The files in 04_Melody_Layers sound rougher than the stems. Splitting one melody into layers leaves holes in the sound.")
     if vocal_db > -30:
         out.append("A voice, or something that sounds like one, was found and put on Vocal Chop. Faint traces can remain elsewhere.")
     if grid.spread_ms > 15:
@@ -153,16 +152,22 @@ def build(source: Path, out: Path, title: str, bpm=None, first=None):
     for stem, name, program, about in (("piano", "Piano", 0, "Piano or electric piano."), ("guitar", "Guitar", 25, "Guitar or a guitar-like pluck."),
                                        ("vocals", "Vocal_Chop", 54, "Voice samples, or synths that sound like a voice.")):
         tracks.append(Track(name, "melodic", stems[stem], program=program, about=about))
-    melody = split.split_melody(stems["other"], grid.beat)
+    # Cutting the melody into layers damages its sound, so it stays whole as a stem.
+    # The layers go in a folder of their own.
+    layers = split.split_melody(stems["other"], grid.beat)
+    tracks.append(Track("Melody", "melodic", stems["other"].copy(), sorted((n for t in layers for n in t.notes), key=lambda n: n.start),
+                        program=81, about="All the synths and other melodic sound that isn't piano or guitar."))
     events = []
-    if melody[-1].name == "Ambient_Texture":
-        extra, events = split.split_transitions(melody.pop(), grid.bar, bars)
-        melody += extra
-    tracks += melody
+    if layers[-1].name == "Ambient_Texture":
+        extra, events = split.split_transitions(layers.pop(), grid.bar, bars)
+        layers += extra
     level = loudness(mix)
     vocal_db = loudness(stems["vocals"]) - level
     tracks = split.fold_quiet(tracks, level)
-    for t in tracks:
+    layers = [t for t in layers if loudness(t.audio) > level - 36]
+    if len(layers) < 2 or not any(t.name == "Melody" for t in tracks):
+        layers = []
+    for t in tracks + layers:
         if not t.notes and t.name in ("Piano", "Guitar", "Vocal_Chop"):
             t.notes = polyphonic(t.audio)
         if not t.notes:
@@ -189,6 +194,13 @@ def build(source: Path, out: Path, title: str, bpm=None, first=None):
         (work / folder).mkdir(parents=True, exist_ok=True)
     for name, data in zip(names, pcm):
         sf.write(work / "01_Stems" / f"{name}.wav", data, SR, subtype="PCM_16")
+    if layers:
+        folder = work / "04_Melody_Layers"
+        folder.mkdir()
+        for i, t in enumerate(layers, 1):
+            data = np.rint(np.clip(t.audio * gain, -1, 1) * 32767).astype(np.int16)
+            sf.write(folder / f"{i:02d}_{t.name}.wav", data, SR, subtype="PCM_16")
+        midi.write_midi(folder / f"{base}_Melody_Layers.mid", title, layers, grid.bpm, sections)
     samples = sampler.make_samples(tracks, mix, grid.bar, bars)
     pads = [f"{i:02d}_{n}" for i, (n, _) in enumerate(samples, 1)]
     for name, (_, data) in zip(pads, samples):
@@ -209,7 +221,8 @@ def build(source: Path, out: Path, title: str, bpm=None, first=None):
                     "level_db": round(loudness(t.audio), 1), "shared": round(s, 3), "shared_with": o,
                     "between_hits_db": None if g is None else round(g, 1)}
                    for t, n, (s, o), g in zip(tracks, names, shares, gaps)],
-        "samples": [n for n, _ in samples], "sections": [{"bar": b, "label": l} for b, l in sections],
+        "layers": [t.name for t in layers], "samples": [n for n, _ in samples],
+        "sections": [{"bar": b, "label": l} for b, l in sections],
         "events": events, "checks": [],
     }
     result["limits"] = limits(result, tracks, shares, gaps, grid, vocal_db)

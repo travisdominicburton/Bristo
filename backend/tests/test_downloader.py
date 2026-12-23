@@ -19,6 +19,7 @@ from services.downloader import (
     download_name,
     fetch_cover,
     friendly_error,
+    has_own_sound,
     normalize_url,
     resolve_url,
     tag_mp3,
@@ -165,6 +166,23 @@ def test_tiktok_format_choice(tmp_path, fmt, quality, formats, expected):
     with yt_dlp.YoutubeDL(options) as ydl:
         info = {"id": "1", "title": "t", "extractor": "TikTok", "formats": [dict(f) for f in formats]}
         assert ydl.process_video_result(info, download=False)["format_id"] == expected
+
+
+@pytest.mark.parametrize("info,expected", [
+    ({"track": "original sound", "artist": "Me", "channel": "Me", "uploader": "me1"}, True),
+    ({"track": "original sound - Me", "artist": "Me", "channel": "Me"}, True),
+    ({"track": "original sound", "artist": "Someone Else", "channel": "Me"}, False),
+    ({"track": "A Song", "artist": "Me", "channel": "Me"}, False),
+    ({"track": "original sound"}, False),
+    ({}, False),
+])
+def test_when_tiktoks_audio_file_is_trusted(info, expected):
+    assert has_own_sound(info) is expected
+
+
+def test_original_audio_is_not_converted(tmp_path):
+    options = build_options("mp3", "320", tmp_path, original=True)
+    assert options["postprocessors"] == [{"key": "FFmpegExtractAudio", "preferredcodec": "best"}]
 
 
 def test_errors_name_the_right_site():

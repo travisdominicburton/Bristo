@@ -5,6 +5,7 @@ import numpy as np
 
 from .audio import SR, Note, Track, db, frame_rms, istft, loudness, rms, stft
 from .notes import bass_line, find_hits, polyphonic, slides
+from .verify import noise_between
 
 
 def gate_split(x, times, labels, groups):
@@ -382,13 +383,30 @@ def activity(x, beat):
     return [Note(max(0, (a - .5) * beat), min((b - .5) * beat, len(x) / SR), 60, float(level[a:b].max())) for a, b in edges]
 
 
+RELATIVES = {"Crash": "Hat", "Ride": "Hat", "Open_Hat": "Hat", "Hat_Rolls": "Hat", "Closed_Hat": "Ride",
+             "Rimshot": "Snare Clap", "Clap": "Snare", "Snare": "Clap", "Snare_Rolls": "Snare Clap",
+             "Piano": "Melody", "Guitar": "Melody", "Vocal_Chop": "Melody"}
+
+
 def fold_quiet(tracks, mix_level, margin=36):
-    """Merge parts too quiet to use into their closest relative, so nothing is lost."""
-    kept = [t for t in tracks if loudness(t.audio) > mix_level - margin]
+    """Merge parts too quiet to use into their closest relative, so nothing is lost.
+
+    A faint drum track with sound between its hits is mostly leakage, so it goes too.
+    """
+    def usable(t):
+        level = loudness(t.audio)
+        if level <= mix_level - margin:
+            return False
+        gap = noise_between(t) if t.family == "drums" and level < mix_level - 24 else None
+        return gap is None or gap < -20
+
+    kept = [t for t in tracks if usable(t)] or tracks[:1]
     for t in tracks:
         if any(t is k for k in kept):
             continue
-        family = [k for k in kept if k.family == t.family] or kept
+        close = RELATIVES.get(t.name.rstrip("_23456"), "").split()
+        family = ([k for k in kept if any(word in k.name for word in close)]
+                  or [k for k in kept if k.family == t.family] or kept)
         home = max(family, key=lambda k: loudness(k.audio))
         home.audio = home.audio + t.audio
     return kept

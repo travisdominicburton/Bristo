@@ -45,6 +45,7 @@ def check(folder):
     for k, v in parts.items():
         v = np.pad(v, ((max(0, -start), 0), (0, 0)))[max(0, start):][:n]
         truth[k] = np.pad(v, ((0, n - len(v)), (0, 0))) * .9
+    truth["melody"] = truth["Bells"] + truth["Pad"]
     for t in r["tracks"]:
         scores = {k: sdr(v, stems[t["name"]]) for k, v in truth.items()}
         best = max(scores, key=scores.get)

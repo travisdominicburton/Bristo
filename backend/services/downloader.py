@@ -62,6 +62,7 @@ class Progress:
     percent: float
     speed: float | None = None  # bytes per second
     eta: int | None = None  # seconds left in the current stream
+    title: str | None = None
 
 
 @dataclass(frozen=True)
@@ -221,7 +222,10 @@ class ProgressTracker:
     MP4 downloads fetch video and audio separately, and yt-dlp reports each from 0 to 100%.
     """
 
-    def __init__(self, streams: list[dict], callback: ProgressCallback):
+    def __init__(
+        self, streams: list[dict], callback: ProgressCallback, title: str | None = None
+    ):
+        self._title = title
         sizes = [s.get("filesize") or s.get("filesize_approx") for s in streams]
         # Without every size we can't weight by bytes, so count streams equally.
         weights = sizes if sizes and all(sizes) else [1] * len(streams)
@@ -253,12 +257,13 @@ class ProgressTracker:
                 round(self._percent, 1),
                 data.get("speed"),
                 None if eta is None else int(eta),
+                self._title,
             )
         )
 
     def on_postprocess(self, data: dict) -> None:
         if data["status"] == "started" and data.get("postprocessor") in ("ExtractAudio", "Merger"):
-            self._callback(Progress("converting", 100.0))
+            self._callback(Progress("converting", 100.0, title=self._title))
 
 
 def _base_options() -> dict:
@@ -284,6 +289,15 @@ def _base_options() -> dict:
 _TIKTOK_AUDIO = "best[width>0]/best/bestaudio"
 
 
+def has_own_sound(info: dict) -> bool:
+    """True when TikTok's audio-only file is the video's own sound, made by whoever posted it.
+
+    That file is much better than the sound inside the video, which TikTok compresses hard.
+    """
+    makers = {info.get("channel"), info.get("uploader")} - {None}
+    return (info.get("track") or "").lower().startswith("original sound") and info.get("artist") in makers
+
+
 def _tiktok_video(quality: str) -> str:
     """Pick by the shorter side, which is the width because most TikToks are upright."""
     size = max(int(quality), 576)  # TikTok's usual smallest size
@@ -293,13 +307,21 @@ def _tiktok_video(quality: str) -> str:
     return "/".join(h264 + [f"best{f}" for f in fits] + ["worst[width>0]", "best"])
 
 
-def build_options(fmt: str, quality: str, output_dir: Path, tiktok: bool = False) -> dict:
+def build_options(
+    fmt: str, quality: str, output_dir: Path, tiktok: bool = False, original: bool = False
+) -> dict:
     options = _base_options() | {"outtmpl": {"default": str(output_dir / "output.%(ext)s")}}
     if fmt == "mp3":
         return options | {
             "format": _TIKTOK_AUDIO if tiktok else "bestaudio/best",
             "postprocessors": [
-                {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": quality}
+                {"key": "FFmpegExtractAudio", "preferredcodec": "best"}
+                if original
+                else {
+                    "key": "FFmpegExtractAudio",
+                    "preferredcodec": "mp3",
+                    "preferredquality": quality,
+                }
             ],
         }
     if tiktok:
@@ -343,9 +365,12 @@ def _download(
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=False)
         check_limits(info, max_seconds)
+        if options["format"] == _TIKTOK_AUDIO and has_own_sound(info):
+            ydl.format_selector = ydl.build_format_selector("bestaudio/" + _TIKTOK_AUDIO)
+            info = ydl.process_ie_result(info, download=False)
         streams = info.get("requested_formats") or [info]
         check_size(streams)
-        tracker = ProgressTracker(streams, on_progress)
+        tracker = ProgressTracker(streams, on_progress, info.get("title"))
         ydl.add_progress_hook(tracker.on_download)
         ydl.add_postprocessor_hook(tracker.on_postprocess)
         ydl.process_ie_result(info, download=True)
@@ -436,21 +461,26 @@ def convert(
     output_dir: Path,
     on_progress: ProgressCallback,
     max_seconds: int | None = None,
+    original: bool = False,
 ) -> Converted:
     """Download and convert one video into output_dir (which must not exist yet).
 
-    max_seconds replaces the usual length limit.
+    max_seconds replaces the usual length limit. original keeps the site's own audio file
+    instead of making an MP3 from it, so nothing more is lost; the file type then varies.
     """
     validate_options(fmt, quality)
     url = resolve_url(url)
     output_dir.mkdir(parents=True)
     try:
-        options = build_options(fmt, quality, output_dir, is_tiktok(url))
+        options = build_options(fmt, quality, output_dir, is_tiktok(url), original)
         info = _download_with_retry(url, options, on_progress, max_seconds)
-        result = output_dir / f"output.{fmt}"
+        if original:
+            result = next(output_dir.glob("output.*"), output_dir / "output")
+        else:
+            result = output_dir / f"output.{fmt}"
         if not result.is_file():
             raise ConverterError("failed", "The converted file was not created.")
-        if fmt == "mp3":
+        if fmt == "mp3" and not original:
             _add_tags(result, url, info)
         if result.stat().st_size > config.MAX_FILESIZE_MB * 1024 * 1024:
             raise _too_large()
