@@ -62,10 +62,11 @@ ul{padding-left:20px;margin:0}li{margin-bottom:6px}
 </header>
 <main>
 <h1>BandLab Kit Maker</h1>
-<p class="soft">Turn an instrumental into separate tracks, playable samples and MIDI. Everything runs on this computer.</p>
+<p class="soft">Turn an instrumental into separate tracks, playable samples and MIDI. The work is done on this computer.</p>
 
 <form id="form" class="panel">
   <label class="drop" id="drop"><input type="file" id="file" accept=".mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.aif,.aiff"><strong id="picked">Choose an instrumental, or drop it here</strong><br><small>MP3, WAV, FLAC, M4A, OGG or AIFF, up to 10 minutes</small></label>
+  <label class="f" style="margin-top:16px">Or paste a YouTube or TikTok link<input type="text" id="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="https://www.youtube.com/watch?v=..."></label>
   <div class="fields">
     <label class="f">Title<input type="text" id="title" maxlength="120"></label>
     <label class="f">BPM, if you know it<input type="number" id="bpm" min="50" max="220" step="any" placeholder="Auto"></label>
@@ -105,11 +106,19 @@ async function api(path, options) {
 function pick(f) {
   if (!f) return;
   file = f;
+  $('url').value = '';
   $('picked').textContent = f.name;
+  $('title').placeholder = '';
   $('title').value = f.name.replace(/\.[^.]+$/, '');
   ready();
 }
-const ready = () => { $('go').disabled = !(file && $('owned').checked); };
+const ready = () => { $('go').disabled = !((file || $('url').value.trim()) && $('owned').checked); };
+$('url').oninput = () => {
+  // A link replaces a chosen file. The title comes from the video unless one is typed.
+  if (file) { file = null; $('file').value = ''; $('title').value = ''; $('picked').textContent = 'Choose an instrumental, or drop it here'; }
+  $('title').placeholder = $('url').value.trim() ? 'From the video' : '';
+  ready();
+};
 $('file').onchange = e => pick(e.target.files[0]);
 $('owned').onchange = ready;
 for (const n of ['dragover', 'dragleave', 'drop']) $('drop').addEventListener(n, e => {
@@ -123,7 +132,7 @@ $('form').onsubmit = async e => {
   $('formError').hidden = true;
   $('go').disabled = true;
   const data = new FormData();
-  data.append('file', file);
+  if (file) data.append('file', file); else data.append('url', $('url').value.trim());
   data.append('title', $('title').value);
   data.append('owned', $('owned').checked);
   for (const k of ['bpm', 'first']) if ($(k).value) data.append(k, $(k).value);

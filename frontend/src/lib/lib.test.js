@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { describeFormat, formatDuration, formatSpeed } from './format.js'
 import { addRecent } from './recents.js'
 import { clearJob, loadJob, saveJob } from './session.js'
-import { readLink } from './youtube.js'
+import { readLink } from './links.js'
 
 const ID = 'aqz-KE-bpKQ'
 
@@ -19,9 +19,28 @@ test('video links are recognised', () => {
   }
 })
 
+test('TikTok links are recognised', () => {
+  const video = 'https://www.tiktok.com/@/video/7668090902816017671'
+  for (const link of [
+    'https://www.tiktok.com/@some.one/video/7668090902816017671?lang=en',
+    ' tiktok.com/@a/video/7668090902816017671/ ',
+    video,
+  ]) {
+    assert.equal(readLink(link).url, video, link)
+  }
+  assert.equal(readLink('https://vm.tiktok.com/ZTR45GpSF/').url, 'https://vm.tiktok.com/ZTR45GpSF/')
+  assert.equal(readLink('vt.tiktok.com/ZSe4FqkKd?x=1').url, 'https://vt.tiktok.com/ZSe4FqkKd/')
+  assert.equal(readLink('https://www.tiktok.com/t/ZTRC5xgJp').url, 'https://www.tiktok.com/t/ZTRC5xgJp/')
+  assert.match(readLink('https://www.tiktok.com/@a/photo/7668090902816017671').error, /photo post/)
+  for (const link of ['https://www.tiktok.com/', 'https://www.tiktok.com/@a', 'https://vm.tiktok.com/', 'https://www.tiktok.com/@a/video/12']) {
+    assert.match(readLink(link).error, /point to a video/, link)
+  }
+  assert.match(readLink('https://tiktok.com.evil.com/@a/video/7668090902816017671').error, /Only YouTube/)
+})
+
 test('other input explains what is wrong', () => {
   assert.match(readLink('hello there').error, /look like a link/)
-  assert.match(readLink(`https://example.com/watch?v=${ID}`).error, /Only YouTube/)
+  assert.match(readLink(`https://example.com/watch?v=${ID}`).error, /Only YouTube and TikTok/)
   assert.match(readLink(`https://youtube.com.evil.com/watch?v=${ID}`).error, /Only YouTube/)
   assert.match(readLink('https://www.youtube.com/playlist?list=PL1').error, /playlist/)
   assert.match(readLink('https://www.youtube.com/watch?v=short').error, /point to a video/)

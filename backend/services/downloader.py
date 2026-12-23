@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 import yt_dlp
 from mutagen import MutagenError
 from mutagen.id3 import APIC, ID3, TIT2, TPE1
+from yt_dlp.networking import HEADRequest
 from yt_dlp.utils import YoutubeDLError, sanitize_filename
 
 import config
@@ -35,6 +36,11 @@ _YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.yout
 _SHORT_HOSTS = {"youtu.be", "www.youtu.be"}
 _ID_PATHS = {"shorts", "live", "embed"}
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+
+_TIKTOK_HOSTS = {"tiktok.com", "www.tiktok.com", "m.tiktok.com"}
+_TIKTOK_SHORT_HOSTS = {"vm.tiktok.com", "vt.tiktok.com"}
+_TIKTOK_ID = re.compile(r"[0-9]{15,20}")
+_TIKTOK_CODE = re.compile(r"[A-Za-z0-9]{5,20}")
 
 
 class ConverterError(Exception):
@@ -68,11 +74,14 @@ ProgressCallback = Callable[[Progress], None]
 
 
 def normalize_url(url: str) -> str:
-    """Return the canonical watch URL, or raise if this is not a YouTube video link.
+    """Return the canonical URL, or raise if this is not a YouTube or TikTok video link.
 
     Rebuilding the URL from the video ID means no other user input reaches yt-dlp.
+    TikTok's share links hold a code instead of an ID; resolve_url turns those into IDs.
     """
-    invalid = ConverterError("invalid_url", "That doesn't look like a YouTube video link.")
+    invalid = ConverterError(
+        "invalid_url", "That doesn't look like a YouTube or TikTok video link."
+    )
     try:
         parts = urlsplit(url.strip())
         host = (parts.hostname or "").lower()
@@ -83,6 +92,11 @@ def normalize_url(url: str) -> str:
         raise invalid
 
     segments = [s for s in parts.path.split("/") if s]
+    if host in _TIKTOK_HOSTS | _TIKTOK_SHORT_HOSTS:
+        if canonical := _normalize_tiktok(host, segments):
+            return canonical
+        raise invalid
+
     video_id = ""
     if host in _SHORT_HOSTS and len(segments) == 1:
         video_id = segments[0]
@@ -97,6 +111,48 @@ def normalize_url(url: str) -> str:
     return f"https://www.youtube.com/watch?v={video_id}"
 
 
+def _normalize_tiktok(host: str, segments: list[str]) -> str | None:
+    if host in _TIKTOK_SHORT_HOSTS:
+        if len(segments) == 1 and _TIKTOK_CODE.fullmatch(segments[0]):
+            return f"https://{host}/{segments[0]}/"
+    elif len(segments) == 2 and segments[0] == "t" and _TIKTOK_CODE.fullmatch(segments[1]):
+        return f"https://www.tiktok.com/t/{segments[1]}/"
+    elif len(segments) == 3 and segments[0].startswith("@") and segments[1] == "video":
+        if _TIKTOK_ID.fullmatch(segments[2]):
+            return f"https://www.tiktok.com/@/video/{segments[2]}"
+    return None
+
+
+def is_tiktok(url: str) -> bool:
+    return (urlsplit(url).hostname or "").endswith("tiktok.com")
+
+
+def _is_share_link(url: str) -> bool:
+    return is_tiktok(url) and "/video/" not in url
+
+
+def resolve_url(url: str) -> str:
+    """Follow a TikTok share link to its video. Other links are only normalized.
+
+    Whatever the share link leads to is checked like any pasted link.
+    """
+    url = normalize_url(url)
+    if not _is_share_link(url):
+        return url
+    # TikTok sends link-preview bots straight to the video, and browsers to extra steps.
+    request = HEADRequest(url, headers={"User-Agent": "facebookexternalhit/1.1"})
+    try:
+        with yt_dlp.YoutubeDL(_base_options()) as ydl, ydl.urlopen(request) as response:
+            target = normalize_url(response.url)
+    except (YoutubeDLError, OSError) as exc:
+        raise friendly_error(str(exc), url) from exc
+    except ConverterError:
+        target = url
+    if _is_share_link(target) or not is_tiktok(target):
+        raise ConverterError("unavailable", "This TikTok link doesn't lead to a video.")
+    return target
+
+
 def validate_options(fmt: str, quality: str) -> None:
     if fmt not in QUALITIES:
         raise ConverterError("invalid_format", "Format must be mp3 or mp4.")
@@ -105,24 +161,31 @@ def validate_options(fmt: str, quality: str) -> None:
         raise ConverterError("invalid_quality", f"Quality for {fmt} must be one of: {allowed}.")
 
 
-def friendly_error(raw: str) -> ConverterError:
+def friendly_error(raw: str, url: str = "") -> ConverterError:
     """Translate a yt-dlp error message into something a user can act on."""
     text = raw.lower()
+    site = "TikTok" if is_tiktok(url) else "YouTube"
     rules = (
+        # TikTok's answer for removed videos as well as ones blocked in a region
+        (("ip address is blocked from accessing this post",), "unavailable",
+         "This video is unavailable. It may have been removed, or blocked where you are."),
+        (("do not have permission to view this post",), "private", "This video is private."),
+        (("requiring login",), "blocked",
+         "TikTok only shows this video to people who are logged in."),
         (("private video",), "private", "This video is private."),
         (("confirm your age", "age-restricted"), "age_restricted",
          "This video is age-restricted and can't be converted."),
         (("not a bot", "http error 429"), "blocked",
-         "YouTube is temporarily limiting requests from your connection. Try again later."),
+         f"{site} is temporarily limiting requests from your connection. Try again later."),
         (("http error 403",), "blocked",
-         "YouTube refused the request. Wait a moment and try again."),
+         f"{site} refused the request. Wait a moment and try again."),
         (("ffmpeg", "ffprobe"), "ffmpeg", "FFmpeg is missing or couldn't convert this video."),
         (("unavailable", "not available", "removed", "terminated"), "unavailable",
          "This video is unavailable."),
         (("certificate_verify_failed",), "network",
-         "Couldn't make a secure connection to YouTube."),
+         f"Couldn't make a secure connection to {site}."),
         (("getaddrinfo", "timed out", "connection", "resolve", "unreachable"), "network",
-         "Couldn't reach YouTube. Check your connection and try again."),
+         f"Couldn't reach {site}. Check your connection and try again."),
     )
     for needles, code, message in rules:
         if any(needle in text for needle in needles):
@@ -130,11 +193,12 @@ def friendly_error(raw: str) -> ConverterError:
     return ConverterError("failed", "Something went wrong while processing this video.")
 
 
-def check_limits(info: dict) -> None:
+def check_limits(info: dict, max_seconds: int | None = None) -> None:
     if info.get("is_live") or info.get("live_status") == "is_upcoming":
         raise ConverterError("live", "Live and upcoming streams can't be converted.")
-    if (info.get("duration") or 0) > config.MAX_DURATION_SECONDS:
-        minutes = config.MAX_DURATION_SECONDS // 60
+    limit = max_seconds or config.MAX_DURATION_SECONDS
+    if (info.get("duration") or 0) > limit:
+        minutes = limit // 60
         raise ConverterError("too_long", f"This video is longer than the {minutes}-minute limit.")
 
 
@@ -215,15 +279,31 @@ def _base_options() -> dict:
     }
 
 
-def build_options(fmt: str, quality: str, output_dir: Path) -> dict:
+# TikTok's audio-only file is the song the video uses, which can lack the video's own sound,
+# so take the sound from the video and use that file only when there is nothing else.
+_TIKTOK_AUDIO = "best[width>0]/best/bestaudio"
+
+
+def _tiktok_video(quality: str) -> str:
+    """Pick by the shorter side, which is the width because most TikToks are upright."""
+    size = max(int(quality), 576)  # TikTok's usual smallest size
+    fits = [f"[width<={size}]", f"[height<={size}]"]
+    # Many players can't open H.265, but TikTok's sharpest version is often only in that.
+    h264 = [] if quality == "1080" else [f"best[vcodec^=h264]{f}" for f in fits]
+    return "/".join(h264 + [f"best{f}" for f in fits] + ["worst[width>0]", "best"])
+
+
+def build_options(fmt: str, quality: str, output_dir: Path, tiktok: bool = False) -> dict:
     options = _base_options() | {"outtmpl": {"default": str(output_dir / "output.%(ext)s")}}
     if fmt == "mp3":
         return options | {
-            "format": "bestaudio/best",
+            "format": _TIKTOK_AUDIO if tiktok else "bestaudio/best",
             "postprocessors": [
                 {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": quality}
             ],
         }
+    if tiktok:
+        return options | {"format": _tiktok_video(quality)}
     return options | {
         # AAC audio when there is any, since few players handle Opus inside MP4.
         "format": (
@@ -241,12 +321,12 @@ def download_name(title: str | None, fmt: str) -> str:
 
 
 def get_metadata(url: str) -> dict:
-    url = normalize_url(url)
+    url = resolve_url(url)
     try:
         with yt_dlp.YoutubeDL(_base_options()) as ydl:
             info = ydl.extract_info(url, download=False)
     except YoutubeDLError as exc:
-        raise friendly_error(str(exc)) from exc
+        raise friendly_error(str(exc), url) from exc
     return {
         "id": info["id"],
         "title": info.get("title"),
@@ -256,11 +336,13 @@ def get_metadata(url: str) -> dict:
     }
 
 
-def _download(url: str, options: dict, on_progress: ProgressCallback) -> dict:
+def _download(
+    url: str, options: dict, on_progress: ProgressCallback, max_seconds: int | None = None
+) -> dict:
     """Run one attempt and return what yt-dlp knows about the video."""
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=False)
-        check_limits(info)
+        check_limits(info, max_seconds)
         streams = info.get("requested_formats") or [info]
         check_size(streams)
         tracker = ProgressTracker(streams, on_progress)
@@ -270,7 +352,9 @@ def _download(url: str, options: dict, on_progress: ProgressCallback) -> dict:
         return info
 
 
-def _download_with_retry(url: str, options: dict, on_progress: ProgressCallback) -> dict:
+def _download_with_retry(
+    url: str, options: dict, on_progress: ProgressCallback, max_seconds: int | None = None
+) -> dict:
     """Retry with a fresh lookup when YouTube refuses the media link.
 
     Some lookups return links that answer 403 to any full download. Such a link never
@@ -278,7 +362,7 @@ def _download_with_retry(url: str, options: dict, on_progress: ProgressCallback)
     """
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            return _download(url, options, on_progress)
+            return _download(url, options, on_progress, max_seconds)
         except YoutubeDLError as exc:
             if "HTTP Error 403" not in str(exc) or attempt == MAX_ATTEMPTS:
                 raise
@@ -286,17 +370,24 @@ def _download_with_retry(url: str, options: dict, on_progress: ProgressCallback)
             time.sleep(RETRY_DELAY_SECONDS)
 
 
-def fetch_cover(video_id: str) -> bytes | None:
-    """Get the video's thumbnail as a JPEG, or None if there isn't one to be had."""
+def cover_urls(url: str, info: dict) -> list[str]:
+    """Where to look for a video's cover, best first."""
+    if is_tiktok(url):
+        return [info["thumbnail"]] if info.get("thumbnail") else []
     # The first is widescreen but missing for some videos; the second always exists.
-    for name in ("maxresdefault", "hqdefault"):
+    names = ("maxresdefault", "hqdefault")
+    return [f"https://i.ytimg.com/vi/{url[-11:]}/{name}.jpg" for name in names]
+
+
+def fetch_cover(urls: list[str]) -> bytes | None:
+    """Get the first of these that is a JPEG, or None if there isn't one to be had."""
+    for url in urls:
         try:
             with yt_dlp.YoutubeDL(_base_options()) as ydl:
-                url = f"https://i.ytimg.com/vi/{video_id}/{name}.jpg"
                 with ydl.urlopen(url) as response:
                     image = response.read(MAX_COVER_BYTES + 1)
         except (YoutubeDLError, OSError) as exc:
-            logger.info("No %s thumbnail: %s", name, exc)
+            logger.info("No thumbnail: %s", exc)
             continue
         if image.startswith(b"\xff\xd8") and len(image) <= MAX_COVER_BYTES:
             return image
@@ -318,10 +409,9 @@ def tag_mp3(path: Path, title: str | None, artist: str | None, cover: bytes | No
 
 def _add_tags(path: Path, url: str, info: dict) -> None:
     """Tags are a bonus: without them the file still plays, so failures are only logged."""
-    video_id = url[-11:]
     artist = info.get("artist") or info.get("uploader")
     try:
-        tag_mp3(path, info.get("title"), artist, fetch_cover(video_id))
+        tag_mp3(path, info.get("title"), artist, fetch_cover(cover_urls(url, info)))
     except (MutagenError, OSError):
         logger.warning("Couldn't tag %s", path, exc_info=True)
 
@@ -340,14 +430,23 @@ def _release_files(exc: BaseException | None) -> None:
 
 
 def convert(
-    url: str, fmt: str, quality: str, output_dir: Path, on_progress: ProgressCallback
+    url: str,
+    fmt: str,
+    quality: str,
+    output_dir: Path,
+    on_progress: ProgressCallback,
+    max_seconds: int | None = None,
 ) -> Converted:
-    """Download and convert one video into output_dir (which must not exist yet)."""
-    url = normalize_url(url)
+    """Download and convert one video into output_dir (which must not exist yet).
+
+    max_seconds replaces the usual length limit.
+    """
     validate_options(fmt, quality)
+    url = resolve_url(url)
     output_dir.mkdir(parents=True)
     try:
-        info = _download_with_retry(url, build_options(fmt, quality, output_dir), on_progress)
+        options = build_options(fmt, quality, output_dir, is_tiktok(url))
+        info = _download_with_retry(url, options, on_progress, max_seconds)
         result = output_dir / f"output.{fmt}"
         if not result.is_file():
             raise ConverterError("failed", "The converted file was not created.")
@@ -363,5 +462,5 @@ def convert(
         _release_files(exc)
         shutil.rmtree(output_dir, ignore_errors=True)
         if isinstance(exc, YoutubeDLError):
-            raise friendly_error(str(exc)) from exc
+            raise friendly_error(str(exc), url) from exc
         raise

@@ -1,4 +1,4 @@
-"""Local web server for both pages: the YouTube converter at / and the kit maker at /kits.
+"""Local web server for both pages: the converter at / and the kit maker at /kits.
 
 Kits are made one at a time, each in its own process.
 """
@@ -24,6 +24,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 ROOT = Path(__file__).resolve().parent
 JOBS = Path(os.getenv("KIT_JOBS_DIR") or ROOT / "jobs")
+MAX_LINK_SECONDS = 10 * 60  # the same limit the pipeline has for files
 MAX_BYTES = 300 * 1024 * 1024
 TYPES = {".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".aif", ".aiff"}
 
@@ -59,8 +60,37 @@ def load_jobs():
         jobs[job["id"]] = job
 
 
+def download(job):
+    """Get the audio for a kit that was started from a link."""
+    folder = JOBS / job["id"]
+
+    def progress(p):
+        if job["id"] not in jobs:
+            raise converter.downloader.ConversionCancelled
+        job["step"] = f"Downloading from {site} ({p.percent:.0f}%)" if p.status == "downloading" else "Preparing the audio"
+
+    site = "TikTok" if converter.downloader.is_tiktok(job["url"]) else "YouTube"
+    job.update(status="working", started=time.time(), step=f"Contacting {site}")
+    result = converter.downloader.convert(job["url"], "mp3", "320", folder / "download", progress, MAX_LINK_SECONDS)
+    shutil.move(result.path, folder / "source.mp3")
+    shutil.rmtree(folder / "download", ignore_errors=True)
+    job["source"] = "source.mp3"
+    job["title"] = job["title"] or Path(result.filename).stem
+    save(job)
+
+
 def work(job):
     folder = JOBS / job["id"]
+    if not job["source"]:
+        try:
+            download(job)
+        except converter.downloader.ConversionCancelled:
+            shutil.rmtree(folder, ignore_errors=True)
+            return
+        except converter.downloader.ConverterError as error:
+            job.update(status="error", error=error.message)
+            save(job)
+            return
     command = [sys.executable, "-u", "-m", "kit.pipeline", str(folder / job["source"]), str(folder),
                f"--title={job['title']}"]
     if job["bpm"]:
@@ -74,7 +104,7 @@ def work(job):
             process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=log, text=True, encoding="utf-8",
                                        env={**os.environ, "PYTHONIOENCODING": "utf-8"})
             running[job["id"]] = process
-            job.update(status="working", started=time.time())
+            job.update(status="working", started=job.get("started") or time.time())
         for line in process.stdout:
             try:
                 event = json.loads(line)
@@ -135,16 +165,31 @@ def find(job_id) -> dict:
 
 
 def view(job):
-    return {k: job.get(k) for k in ("id", "title", "status", "step", "percent", "error", "created", "started", "finished")}
+    out = {k: job.get(k) for k in ("id", "title", "status", "step", "percent", "error", "created", "started", "finished")}
+    return out | {"title": job["title"] or "Video from a link"}
 
 
 @app.post("/api/kits", status_code=202)
-def create(file: Annotated[UploadFile, File()], owned: Annotated[bool, Form()] = False,
+def create(file: Annotated[UploadFile | None, File()] = None, url: Annotated[str, Form(max_length=2048)] = "",
+           owned: Annotated[bool, Form()] = False,
            title: Annotated[str, Form(max_length=120)] = "",
            bpm: Annotated[float | None, Form(ge=50, le=220)] = None,
            first: Annotated[float | None, Form(ge=0, le=60)] = None):
     if not owned:
         raise HTTPException(422, "Confirm that you own this instrumental or have permission to use it.")
+    title = re.sub(r"[\x00-\x1f]", "", title).strip()
+    if url.strip():
+        if file:
+            raise HTTPException(422, "Use a file or a link, not both.")
+        if not converter:
+            raise HTTPException(503, "Links need the converter, which isn't set up here. Use a file instead.")
+        try:
+            url = converter.downloader.normalize_url(url)
+        except converter.downloader.ConverterError as error:
+            raise HTTPException(422, error.message)
+        return start(uuid.uuid4().hex[:12], title, "", bpm, first, url)
+    if not file:
+        raise HTTPException(422, "Choose a file or paste a YouTube or TikTok link.")
     name = Path(file.filename or "")
     if name.suffix.lower() not in TYPES:
         raise HTTPException(422, "Use an MP3, WAV, FLAC, M4A, OGG or AIFF file.")
@@ -162,8 +207,12 @@ def create(file: Annotated[UploadFile, File()], owned: Annotated[bool, Form()] =
     if size > MAX_BYTES or not size:
         shutil.rmtree(folder)
         raise HTTPException(413 if size else 422, "This file is larger than 300 MB." if size else "This file is empty.")
-    title = re.sub(r"[\x00-\x1f]", "", title).strip() or name.stem[:120]
-    job = {"id": job_id, "title": title, "source": source, "bpm": bpm, "first": first, "status": "queued",
+    return start(job_id, title or name.stem[:120], source, bpm, first)
+
+
+def start(job_id, title, source, bpm, first, url=None):
+    (JOBS / job_id).mkdir(parents=True, exist_ok=True)
+    job = {"id": job_id, "title": title, "source": source, "url": url, "bpm": bpm, "first": first, "status": "queued",
            "step": "Waiting to start", "percent": 0, "error": None, "created": time.time()}
     jobs[job_id] = job
     save(job)

@@ -1,8 +1,13 @@
 HOW TO RUN YT2MP3
 =================
 
-BOTH PAGES: CONVERTER AND BANDLAB KITS
---------------------------------------
+There are two ways to run it. Both have the MP3 / MP4 converter and the
+BandLab kit maker, with tabs at the top to switch between them. Use one
+at a time: a kit made in one shows up in the other after a restart.
+
+
+WITH THE START FILE
+-------------------
 
 1. Open the bandlab-kit folder and double-click
    Start BandLab Kit Maker.bat
@@ -10,11 +15,14 @@ BOTH PAGES: CONVERTER AND BANDLAB KITS
 2. Your browser opens by itself. Use the tabs at the top to switch between
    MP3 / MP4 and BandLab kits. The address is http://localhost:8100
 
+To make a BandLab kit, choose an audio file or paste a YouTube or TikTok link
+on the BandLab kits tab.
+
 Keep the black window open while you use it. Closing it stops both pages.
 
 
-CONVERTER ONLY: DOCKER
-----------------------
+WITH DOCKER
+-----------
 
 1. Open Docker Desktop and wait until it says the engine is running.
 
@@ -25,7 +33,8 @@ CONVERTER ONLY: DOCKER
 
    docker compose up -d --build
 
-   The first time takes a few minutes. After that it is quick.
+   The first time downloads several GB, so it can take a while. After
+   that it is quick.
 
 3. Open your web browser and go to:
 
@@ -39,8 +48,8 @@ To stop it, run this from the same folder:
    docker compose down
 
 
-WITHOUT DOCKER
---------------
+CONVERTER ONLY, WITHOUT DOCKER
+------------------------------
 
 1. In PowerShell, build the web page. You only need to do this once,
    and again if the page's code changes:
@@ -63,7 +72,7 @@ WITHOUT DOCKER
 USE IT
 ------
 
-1. Paste a YouTube link.
+1. Paste a YouTube or TikTok video link.
 2. Pick MP3 or MP4, and the quality.
 3. Click Convert, wait for it to finish, then click Download.
 
@@ -96,8 +105,8 @@ Port 8000 is already in use
    The program is probably already running in another window.
    Close that window and try again.
 
-YouTube links stop working weeks or months from now
-   YouTube changes often, so the downloader needs updating.
+YouTube or TikTok links stop working weeks or months from now
+   Those sites change often, so the downloader needs updating.
    With Docker, from the YT2MP3 folder:
    docker compose build --no-cache
    docker compose up -d
@@ -109,7 +118,9 @@ SETTING IT UP ON ANOTHER COMPUTER
 ---------------------------------
 
 With Docker: install Docker Desktop, copy the project folder, and follow
-CONVERTER ONLY: DOCKER above. Nothing else is needed.
+WITH DOCKER above. If that computer has no NVIDIA graphics card, first
+delete the line "gpus: all" from docker-compose.yml. Kits then take much
+longer to make.
 
 Without Docker:
 
@@ -129,7 +140,7 @@ Without Docker:
 
    npm.cmd install
 
-5. Follow WITHOUT DOCKER above, using the folder's location there.
+5. Follow CONVERTER ONLY, WITHOUT DOCKER above, using the folder's location there.
 
 
 Only convert videos you have the right to download.

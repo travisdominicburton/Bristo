@@ -1,15 +1,15 @@
 # BandLab Kit Maker
 
 Turns an instrumental into a ZIP you can open in BandLab: separate tracks, sampler pads, MIDI,
-a track map and instructions. It runs on this computer. Nothing is uploaded.
+a track map and instructions. The work is done on this computer. Your music isn't uploaded.
 
 > Use it with instrumentals you own or have permission to take apart.
 
 ## Use it
 
 1. Double-click **Start BandLab Kit Maker.bat**. Your browser opens <http://localhost:8100/kits>.
-   The YouTube converter is on the other tab.
-2. Choose an instrumental, tick the ownership box and press **Make the kit**.
+   The converter is on the other tab.
+2. Choose an instrumental or paste a YouTube or TikTok link (up to 10 minutes), tick the ownership box and press **Make the kit**.
 3. Solo and mute the parts on the page to hear how clean they are, then download the ZIP.
 
 If the tempo or bar 1 comes out wrong, make the kit again and type in the BPM, or the time in

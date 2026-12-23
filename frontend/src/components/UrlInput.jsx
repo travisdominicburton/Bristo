@@ -17,10 +17,10 @@ export default function UrlInput({ ref, value, onChange, onPasteClick, error, on
           autoCapitalize="off"
           spellCheck="false"
           autoFocus
-          aria-label="YouTube link"
+          aria-label="YouTube or TikTok link"
           aria-invalid={Boolean(error)}
           aria-describedby={error ? 'url-error' : undefined}
-          placeholder="Paste a YouTube link"
+          placeholder="YouTube or TikTok link"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className="h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-muted sm:text-lg"

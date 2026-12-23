@@ -15,10 +15,12 @@ from services.downloader import (
     check_limits,
     check_size,
     convert,
+    cover_urls,
     download_name,
     fetch_cover,
     friendly_error,
     normalize_url,
+    resolve_url,
     tag_mp3,
     validate_options,
 )
@@ -60,11 +62,120 @@ def test_valid_urls_become_canonical(url):
     "https://www.youtube.com/watch?v=short",
     "https://www.youtube.com/playlist?list=PL123",
     "https://youtu.be/",
+    "https://www.tiktok.com/",
+    "https://www.tiktok.com/@someone",
+    "https://www.tiktok.com/@someone/video/abc",
+    "https://www.tiktok.com/@someone/photo/7668090902816017671",
+    "https://www.tiktok.com/t/",
+    "https://vm.tiktok.com/",
+    "https://vm.tiktok.com/a/b",
+    "https://vm.tiktok.com/bad-code",
+    "https://tiktok.com.evil.com/@a/video/7668090902816017671",
+    "https://eviltiktok.com/@a/video/7668090902816017671",
+    "https://vm.tiktok.com@evil.com/ZTR45GpSF",
 ])
 def test_invalid_urls_are_rejected(url):
     with pytest.raises(ConverterError) as exc:
         normalize_url(url)
     assert exc.value.code == "invalid_url"
+
+
+TIKTOK = "https://www.tiktok.com/@/video/7668090902816017671"
+
+
+@pytest.mark.parametrize("url,expected", [
+    ("https://www.tiktok.com/@some.one/video/7668090902816017671?lang=en", TIKTOK),
+    ("http://m.tiktok.com/@a/video/7668090902816017671/", TIKTOK),
+    (TIKTOK, TIKTOK),
+    ("https://vm.tiktok.com/ZTR45GpSF", "https://vm.tiktok.com/ZTR45GpSF/"),
+    ("https://VT.tiktok.com/ZSe4FqkKd/?x=1", "https://vt.tiktok.com/ZSe4FqkKd/"),
+    ("https://tiktok.com/t/ZTRC5xgJp/", "https://www.tiktok.com/t/ZTRC5xgJp/"),
+])
+def test_tiktok_urls_become_canonical(url, expected):
+    assert normalize_url(url) == expected
+    assert normalize_url(expected) == expected
+
+
+@pytest.fixture
+def redirect(monkeypatch):
+    def install(target):
+        def urlopen(self, request):
+            if isinstance(target, Exception):
+                raise target
+            response = io.BytesIO()
+            response.url = target
+            return response
+
+        monkeypatch.setattr(yt_dlp.YoutubeDL, "urlopen", urlopen)
+
+    return install
+
+
+def test_share_link_leads_to_its_video(redirect):
+    redirect("https://www.tiktok.com/@a.b/video/7668090902816017671?_r=1&share_id=2")
+    assert resolve_url("https://vm.tiktok.com/ZTR45GpSF/") == TIKTOK
+
+
+@pytest.mark.parametrize("target,code", [
+    ("https://www.tiktok.com/?_r=1", "unavailable"),  # what TikTok does with a dead link
+    ("https://vm.tiktok.com/ZTR45GpSF/", "unavailable"),
+    ("https://evil.example/@a/video/7668090902816017671", "unavailable"),
+    ("http://127.0.0.1/", "unavailable"),
+    (CANONICAL, "unavailable"),
+    (OSError("timed out"), "network"),
+])
+def test_share_link_can_only_lead_to_tiktok(redirect, target, code):
+    redirect(target)
+    with pytest.raises(ConverterError) as exc:
+        resolve_url("https://vm.tiktok.com/ZTR45GpSF/")
+    assert exc.value.code == code
+
+
+def test_other_links_are_not_looked_up(redirect):
+    redirect(AssertionError("no request expected"))
+    assert resolve_url(CANONICAL) == CANONICAL
+    assert resolve_url(TIKTOK) == TIKTOK
+
+
+def tiktok_format(name, width, height, vcodec):
+    return {"format_id": name, "url": "https://x/", "ext": "mp4", "width": width, "height": height,
+            "vcodec": vcodec, "acodec": "aac"}
+
+
+UPRIGHT = [
+    {"format_id": "audio", "url": "https://x/", "ext": "m4a", "vcodec": "none", "acodec": "aac"},
+    tiktok_format("download", None, None, "h264"),
+    tiktok_format("small", 576, 1024, "h264"),
+    tiktok_format("mid", 720, 1280, "h265"),
+    tiktok_format("big", 1080, 1920, "h265"),
+]
+
+
+@pytest.mark.parametrize("fmt,quality,formats,expected", [
+    ("mp4", "480", UPRIGHT, "small"),
+    ("mp4", "720", UPRIGHT, "small"),
+    ("mp4", "1080", UPRIGHT, "big"),
+    ("mp4", "720", [tiktok_format("wide", 1280, 720, "h264")], "wide"),
+    ("mp4", "480", [tiktok_format("big", 1080, 1920, "h265")], "big"),
+    ("mp3", "192", UPRIGHT[:3], "small"),
+    ("mp3", "192", UPRIGHT[:1], "audio"),
+])
+def test_tiktok_format_choice(tmp_path, fmt, quality, formats, expected):
+    options = build_options(fmt, quality, tmp_path, tiktok=True)
+    with yt_dlp.YoutubeDL(options) as ydl:
+        info = {"id": "1", "title": "t", "extractor": "TikTok", "formats": [dict(f) for f in formats]}
+        assert ydl.process_video_result(info, download=False)["format_id"] == expected
+
+
+def test_errors_name_the_right_site():
+    assert "TikTok" in friendly_error("HTTP Error 403", TIKTOK).message
+    assert "YouTube" in friendly_error("HTTP Error 403", CANONICAL).message
+
+
+def test_cover_comes_from_the_right_site():
+    assert cover_urls(TIKTOK, {"thumbnail": "https://cdn/x"}) == ["https://cdn/x"]
+    assert cover_urls(TIKTOK, {}) == []
+    assert all(VIDEO_ID in u for u in cover_urls(CANONICAL, {"thumbnail": "https://cdn/x"}))
 
 
 @pytest.mark.parametrize("fmt,quality,code", [
@@ -87,6 +198,9 @@ def test_invalid_options(fmt, quality, code):
     ("<urlopen error [Errno 11001] getaddrinfo failed>", "network"),
     ("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed", "network"),
     ("Postprocessing: ffprobe and ffmpeg not found", "ffmpeg"),
+    ("Your IP address is blocked from accessing this post", "unavailable"),
+    ("You do not have permission to view this post. Log into an account", "private"),
+    ("TikTok is requiring login for access to this content", "blocked"),
     ("something nobody has seen before", "failed"),
 ])
 def test_friendly_errors(raw, code):
@@ -106,6 +220,12 @@ def test_limits(info, code):
 
 def test_duration_at_limit_is_allowed():
     check_limits({"duration": config.MAX_DURATION_SECONDS})
+
+
+def test_caller_can_set_a_shorter_limit():
+    check_limits({"duration": 600}, 600)
+    with pytest.raises(ConverterError, match="10-minute"):
+        check_limits({"duration": 601}, 600)
 
 
 def test_known_oversize_is_rejected_before_download(monkeypatch):
@@ -169,7 +289,7 @@ def fake_download(monkeypatch):
     calls = []
 
     def install(outcomes):
-        def fake(url, options, on_progress):
+        def fake(url, options, on_progress, max_seconds):
             outcome = outcomes[len(calls)]
             calls.append(url)
             if outcome:
@@ -181,7 +301,7 @@ def fake_download(monkeypatch):
 
         monkeypatch.setattr(downloader, "_download", fake)
         monkeypatch.setattr(downloader, "RETRY_DELAY_SECONDS", 0)
-        monkeypatch.setattr(downloader, "fetch_cover", lambda video_id: JPEG)
+        monkeypatch.setattr(downloader, "fetch_cover", lambda urls: JPEG)
         return calls
 
     return install
@@ -210,7 +330,7 @@ def test_failure_cleans_up(fake_download, tmp_path, message, code, attempts):
 
 def test_cleanup_works_while_the_partial_file_is_open(monkeypatch, tmp_path):
     # Windows can't delete an open file, and the exception keeps this one open.
-    def fake(url, options, on_progress):
+    def fake(url, options, on_progress, max_seconds):
         partial = open(options["outtmpl"]["default"].replace("%(ext)s", "part"), "wb")
         partial.write(b"x")
         # yt-dlp's segmented downloader keeps the file in a reference cycle that includes
@@ -277,5 +397,5 @@ def test_cover_falls_back(monkeypatch, answers, expected):
         return io.BytesIO(answer)
 
     monkeypatch.setattr(yt_dlp.YoutubeDL, "urlopen", urlopen)
-    assert fetch_cover(VIDEO_ID) == expected
+    assert fetch_cover(cover_urls(CANONICAL, {})) == expected
     assert remaining == []

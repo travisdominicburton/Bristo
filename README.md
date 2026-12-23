@@ -1,6 +1,6 @@
 # YT2MP3
 
-Paste a YouTube link, pick MP3 or MP4, and download the converted file.
+Paste a YouTube or TikTok link, pick MP3 or MP4, and download the converted file.
 React + Vite frontend, FastAPI + yt-dlp + FFmpeg backend.
 
 > **Personal use only.** Use this with content you have the right to download:
@@ -14,7 +14,8 @@ The converter and the [BandLab kit maker](bandlab-kit/README.md) can share one a
 each. After setting up the kit maker and building the page (`npm run build` in `frontend`), run
 `bandlab-kit\Start BandLab Kit Maker.bat` and open <http://localhost:8100>.
 
-Docker runs the converter only, so the tabs don't appear there.
+Docker, below, runs both pages too, without setting up the kit maker first. Both ways share the same
+finished kits. A kit made in one shows up in the other after a restart, so use one at a time.
 
 ## Run it with Docker
 
@@ -22,11 +23,15 @@ Docker runs the converter only, so the tabs don't appear there.
 docker compose up -d --build
 ```
 
-Then open <http://localhost:8000>. One container holds the page, the API and FFmpeg, so there is
-nothing else to install. Stop it with `docker compose down`.
+Then open <http://localhost:8000>. One container holds the converter, the BandLab kit maker and
+FFmpeg, so there is nothing else to install. The first build downloads several GB, and the first kit
+downloads 1.1 GB of models to `bandlab-kit/models`. Kits are kept in `bandlab-kit/jobs`. Stop it with `docker compose down`.
 
 Only this computer can reach it. To use another port, set `PORT` first (`$env:PORT = "9000"`).
 Settings are read from `backend/.env` if you have one.
+
+The kit maker uses an NVIDIA graphics card. If the computer doesn't have one, delete `gpus: all` from
+`docker-compose.yml`. Kits then take much longer.
 
 To get a newer yt-dlp after YouTube changes something, run `docker compose build --no-cache` and
 start it again.
@@ -122,6 +127,12 @@ Each progress event looks like this, with `speed` in bytes per second and `eta` 
 Close the `EventSource` on `done` or `error`, or the browser will reconnect.
 
 Errors look like `{"error": {"code": "unavailable", "message": "This video is unavailable."}}`.
+
+## TikTok
+
+Video links and share links (`vm.tiktok.com`, `tiktok.com/t/`) work. Photo posts, profiles and private
+videos don't. TikTok often has nothing sharper than 576 pixels wide, so 480p and 720p can give the same
+file. 1080p gives the sharpest version there is, which may be H.265; some players can't open that.
 
 ## If YouTube refuses requests
 

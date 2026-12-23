@@ -25,7 +25,7 @@ def show_progress(progress: Progress) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Convert a YouTube video to MP3 or MP4.")
+    parser = argparse.ArgumentParser(description="Convert a YouTube or TikTok video to MP3 or MP4.")
     parser.add_argument("url")
     parser.add_argument("--format", choices=QUALITIES, default="mp3")
     parser.add_argument("--quality", help="mp3: 128/192/320 kbps, mp4: 480/720/1080 height")

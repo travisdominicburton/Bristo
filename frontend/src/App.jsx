@@ -11,7 +11,7 @@ import VideoPreview from './components/VideoPreview.jsx'
 import { FORMATS } from './lib/format.js'
 import { addRecent, loadRecents, recentKey, saveRecents } from './lib/recents.js'
 import { clearJob, loadJob, saveJob } from './lib/session.js'
-import { readLink } from './lib/youtube.js'
+import { readLink } from './lib/links.js'
 
 const IDLE = { status: 'idle' }
 const TYPING_PAUSE_MS = 400
@@ -79,7 +79,7 @@ export default function App() {
     try {
       const pasted = (await navigator.clipboard.readText()).trim()
       if (pasted) changeText(pasted)
-      else notify('error', 'Your clipboard is empty. Copy a YouTube link first.')
+      else notify('error', 'Your clipboard is empty. Copy a YouTube or TikTok link first.')
     } catch {
       notify('error', "Your browser didn't allow clipboard access. Paste with Ctrl+V instead.")
     }
@@ -132,7 +132,7 @@ export default function App() {
     if (lookup.status === 'ready') {
       startJob({ url: lookup.url, format, quality, video: lookup.video })
     } else if (!text.trim()) {
-      setLookup({ status: 'error', message: 'Paste a YouTube link first.' })
+      setLookup({ status: 'error', message: 'Paste a YouTube or TikTok link first.' })
       input.current.focus()
     } else if (lookup.canRetry) {
       retryLookup()
@@ -193,7 +193,7 @@ export default function App() {
 
       <main className="flex-1 pt-10 pb-16 sm:pt-20">
         <h1 className="mb-8 text-center text-3xl font-semibold tracking-tight text-balance sm:mb-10 sm:text-5xl">
-          YouTube to MP3 or MP4
+          YouTube and TikTok to MP3 or MP4
         </h1>
 
         {job ? (
