@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 const TAB = 'rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition sm:px-3.5'
 
-/** Links to the kit maker. Hidden when the converter runs on its own. */
+/** Links to the kit maker's pages. Hidden when the converter runs on its own. */
 export default function Tabs() {
   const [hasKits, setHasKits] = useState(false)
 
@@ -22,6 +22,9 @@ export default function Tabs() {
       </a>
       <a href="/kits" className={`${TAB} text-muted hover:text-text`}>
         BandLab kits
+      </a>
+      <a href="/songs" className={`${TAB} text-muted hover:text-text`}>
+        Kit to song
       </a>
     </nav>
   )

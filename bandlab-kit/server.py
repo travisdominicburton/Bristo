@@ -1,4 +1,4 @@
-"""Local web server for both pages: the converter at / and the kit maker at /kits.
+"""Local web server for the pages: the converter at /, the kit maker at /kits, and kit to song at /songs.
 
 Kits are made one at a time, each in its own process.
 """
@@ -21,6 +21,8 @@ from typing import Annotated
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+import songs
 
 ROOT = Path(__file__).resolve().parent
 JOBS = Path(os.getenv("KIT_JOBS_DIR") or ROOT / "jobs")
@@ -71,10 +73,12 @@ def download(job):
 
     site = "TikTok" if converter.downloader.is_tiktok(job["url"]) else "YouTube"
     job.update(status="working", started=time.time(), step=f"Contacting {site}")
-    result = converter.downloader.convert(job["url"], "mp3", "320", folder / "download", progress, MAX_LINK_SECONDS)
-    shutil.move(result.path, folder / "source.mp3")
+    result = converter.downloader.convert(job["url"], "mp3", "320", folder / "download", progress, MAX_LINK_SECONDS,
+                                          original=True)
+    source = "source" + result.path.suffix
+    shutil.move(result.path, folder / source)
     shutil.rmtree(folder / "download", ignore_errors=True)
-    job["source"] = "source.mp3"
+    job["source"] = source
     job["title"] = job["title"] or Path(result.filename).stem
     save(job)
 
@@ -136,6 +140,8 @@ def worker():
 @asynccontextmanager
 async def lifespan(_):
     load_jobs()
+    songs.JOBS = JOBS
+    songs.load_songs()
     threading.Thread(target=worker, daemon=True).start()
     async with AsyncExitStack() as stack:
         if converter:  # a mounted app's own start and stop steps don't run by themselves
@@ -155,6 +161,9 @@ async def own_page_only(request: Request, call_next):
     origin = request.headers.get("origin")
     if request.method not in ("GET", "HEAD") and origin and origin.split("://")[-1] != request.headers.get("host"):
         return JSONResponse({"detail": "Requests from other sites aren't allowed."}, status_code=403)
+    # Uploads are stored before a route sees them, so refuse oversized ones here.
+    if int(request.headers.get("content-length") or 0) > songs.MAX_BYTES + (1 << 20):
+        return JSONResponse({"detail": "These files are larger than 2 GB together."}, status_code=413)
     return await call_next(request)
 
 
@@ -166,7 +175,7 @@ def find(job_id) -> dict:
 
 def view(job):
     out = {k: job.get(k) for k in ("id", "title", "status", "step", "percent", "error", "created", "started", "finished")}
-    return out | {"title": job["title"] or "Video from a link"}
+    return out | {"title": job["title"] or job["url"].removeprefix("https://www.")}
 
 
 @app.post("/api/kits", status_code=202)
@@ -271,6 +280,8 @@ def delete(job_id: str):
 def page():
     return FileResponse(ROOT / "web" / "index.html", headers={"Cache-Control": "no-cache"})
 
+
+app.include_router(songs.router)
 
 # Last, so it only gets what no route above matched.
 if converter and converter.config.FRONTEND_DIR.is_dir():

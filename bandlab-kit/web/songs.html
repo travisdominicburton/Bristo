@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kit to song</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap">
+<script>
+// The theme is chosen on the converter page and shared.
+try { if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light' } catch {}
+</script>
+<style>
+:root{--bg:#101110;--panel:#191b18;--raised:#252823;--line:#343830;--edge:#4b5145;--text:#f1f3ee;--soft:#a3aa9f;--accent:#c5f25a;--ring:#c5f25a;--on:#16200a;--bad:#ff9a89;color-scheme:dark}
+[data-theme=light]{--bg:#f4f5f1;--panel:#fff;--raised:#e9ece4;--line:#d3d8cc;--edge:#a9b0a0;--text:#171a15;--soft:#596054;--accent:#b5e63f;--ring:#45620a;--bad:#a92f1b;color-scheme:light}
+*{box-sizing:border-box}
+header{max-width:1080px;margin:0 auto;padding:0 20px;min-height:72px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-.02em}.brand img{width:28px;height:28px}
+nav{display:flex;gap:4px;padding:4px;border:1px solid var(--line);background:var(--panel);border-radius:12px}
+nav a{padding:8px 14px;border-radius:8px;font-size:14px;font-weight:500;color:var(--soft);text-decoration:none}
+nav a:hover{color:var(--text)}nav a[aria-current]{background:var(--raised);color:var(--text)}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:36px 20px 80px}
+h1{font-size:30px;margin:0 0 4px}h2{font-size:20px;margin:0 0 4px}section{margin-top:28px}
+p{margin:0 0 12px}.soft,small{color:var(--soft)}.error{color:var(--bad);overflow-wrap:anywhere}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px}
+.drop{border:2px dashed var(--edge);border-radius:10px;padding:30px 16px;text-align:center}
+.drop.over{border-color:var(--accent)}.drop .row{justify-content:center;margin-top:14px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}
+label.f{display:block;font-size:14px;color:var(--soft)}
+input[type=text]{width:100%;margin-top:4px;padding:9px 10px;border-radius:7px;border:1px solid var(--edge);background:var(--bg);color:var(--text);font:inherit}
+button,.button{font:inherit;font-weight:600;border:1px solid var(--edge);border-radius:7px;background:var(--raised);color:var(--text);padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,.button:hover{border-color:var(--accent)}
+.main{background:var(--accent);color:var(--on);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+fieldset{border:0;padding:0;margin:0 0 18px;min-width:0}legend{padding:0;margin-bottom:8px;font-size:14px;color:var(--soft)}
+.choice{display:flex;gap:4px;padding:4px;background:var(--raised);border-radius:10px;flex-wrap:wrap}
+.choice label{flex:1 1 auto;position:relative;text-align:center;padding:9px 12px;border-radius:7px;font-size:14px;font-weight:500;color:var(--soft);cursor:pointer}
+.choice label:has(:checked){background:var(--text);color:var(--bg)}.choice label:has(:focus-visible){outline:2px solid var(--ring);outline-offset:2px}
+.choice input{position:absolute;opacity:0;width:1px;height:1px}
+.pair{display:grid;grid-template-columns:1fr 2fr;gap:14px}
+audio{width:100%;margin-bottom:6px}
+.job{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.job:first-child{border:0}
+.job b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[hidden]{display:none!important}
+@media(max-width:640px){.fields,.pair{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand"><img src="/favicon.svg" alt="">YT2MP3</span>
+  <nav aria-label="Pages"><a href="/">MP3 / MP4</a><a href="/kits">BandLab kits</a><a href="/songs" aria-current="page">Kit to song</a></nav>
+</header>
+<main>
+<h1>Kit to song</h1>
+<p class="soft">Mix a BandLab kit back into one song, improve the sound, and download it for Spotify or your phone.</p>
+
+<form id="form" class="panel">
+  <div class="drop" id="drop">
+    <strong id="picked">Drop a kit folder or ZIP here</strong><br>
+    <small id="detail">The tracks in 01_Stems are used. The other folders aren't needed.</small>
+    <div class="row"><button type="button" id="pickFolder">Choose a folder</button><button type="button" id="pickZip">Choose a ZIP</button></div>
+    <input type="file" id="folder" webkitdirectory hidden><input type="file" id="zip" accept=".zip" hidden>
+  </div>
+  <div class="fields">
+    <label class="f">Title<input type="text" id="title" maxlength="120"></label>
+    <label class="f">Artist<input type="text" id="artist" maxlength="120"></label>
+  </div>
+  <button class="main" id="go" disabled>Make the song</button>
+  <p id="formError" class="error" role="alert" hidden style="margin:12px 0 0"></p>
+</form>
+
+<section id="progress" class="panel" hidden>
+  <strong id="pTitle"></strong><div class="bar"><i id="pBar"></i></div>
+  <div class="row"><span id="pStep" class="soft" aria-live="polite" style="flex:1"></span><button id="cancel">Cancel</button></div>
+</section>
+
+<section id="result" class="panel" hidden>
+  <h2 id="rTitle"></h2><p id="rAbout" class="soft"></p>
+  <fieldset><legend>Sound</legend><div class="choice" id="version">
+    <label><input type="radio" name="version" value="original">Original</label>
+    <label><input type="radio" name="version" value="light" checked>Enhanced</label>
+    <label><input type="radio" name="version" value="strong">Enhanced, stronger</label></div></fieldset>
+  <audio id="player" controls preload="metadata"></audio>
+  <p><small>Switch while it plays to compare. All three play equally loud here, so you hear the tone and not the volume. The downloads are louder.</small></p>
+  <div class="pair">
+    <fieldset><legend>File type</legend><div class="choice">
+      <label><input type="radio" name="format" value="mp3" checked>MP3</label>
+      <label><input type="radio" name="format" value="mp4">MP4</label></div></fieldset>
+    <fieldset><legend>Bitrate</legend><div class="choice">
+      <label><input type="radio" name="quality" value="128">128 kbps</label>
+      <label><input type="radio" name="quality" value="192">192 kbps</label>
+      <label><input type="radio" name="quality" value="320" checked>320 kbps</label></div></fieldset>
+  </div>
+  <a class="button main" id="download" download></a>
+  <p style="margin:12px 0 0"><small>For Spotify, MP3 at 320 kbps is the safest choice. The MP4 has sound only, no picture.</small></p>
+</section>
+
+<section id="history" hidden><h2>Your songs</h2><div class="panel" id="list"></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const chosen = name => document.querySelector(`input[name=${name}]:checked`).value;
+const AUDIO = /\.(wav|flac|mp3|m4a|ogg|aiff?)$/i;
+const OFFLINE = "Can't reach the program. Is it still running?";
+let source = null, current = null, timer = null, upload = null;
+
+const reason = body => typeof body?.detail === 'string' ? body.detail : 'Something went wrong. Try again.';
+async function api(path, options) {
+  let r;
+  try { r = await fetch(path, options); } catch { throw new Error(OFFLINE); }
+  if (!r.ok) throw new Error(reason(await r.json().catch(() => null)));
+  return r.status === 204 ? null : r.json();
+}
+function fail(message) { $('formError').textContent = message; $('formError').hidden = !message; }
+
+// "RIP_Follies_140BPM_BandLab_Kit" becomes "RIP Follies"
+const songName = name => name.replace(/\.zip$/i, '').replace(/ ?\(\d+\)$/, '').replace(/_\d{2,3}(_\d+)?BPM_BandLab_Kit$/i, '').replaceAll('_', ' ').trim();
+function use(next, name, detail) {
+  source = next;
+  fail('');
+  $('picked').textContent = name;
+  $('detail').textContent = detail;
+  $('title').value = songName(name);
+  $('go').disabled = false;
+}
+/** files: [{ path, file }], with paths that start at the chosen folder. */
+function useFolder(files) {
+  const audio = files.filter(f => AUDIO.test(f.path) && !f.path.split('/').pop().startsWith('.'));
+  let stems = audio.filter(f => f.path.split('/').at(-2) === '01_Stems');
+  // Any other folder of tracks works too, but a kit's samples and layers would play things twice.
+  if (!stems.length) stems = audio.filter(f => f.path.split('/').length === 2 && !/^(02_Sampler|04_Melody_Layers)\//.test(f.path));
+  if (!stems.length) return fail('No tracks found. Choose the kit folder that has 01_Stems in it.');
+  const size = stems.reduce((n, f) => n + f.file.size, 0) / 1048576;
+  const root = files[0].path.split('/')[0];
+  use({ files: stems.map(f => f.file) }, root, `${stems.length} ${stems.length === 1 ? 'track' : 'tracks'}, ${Math.round(size)} MB`);
+  if (root === '01_Stems') $('title').value = '';
+}
+function useZip(file) {
+  if (!/\.zip$/i.test(file.name)) return fail('Choose a kit folder or its ZIP.');
+  use({ archive: file }, file.name, `${Math.round(file.size / 1048576)} MB`);
+}
+$('pickFolder').onclick = () => $('folder').click();
+$('pickZip').onclick = () => $('zip').click();
+$('folder').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) useFolder(f.map(file => ({ path: file.webkitRelativePath, file }))); };
+$('zip').onchange = e => { const f = e.target.files[0]; if (f) useZip(f); e.target.value = ''; };
+
+async function readFolder(entry, path = entry.name) {
+  if (entry.isFile) return [{ path, file: await new Promise((ok, no) => entry.file(ok, no)) }];
+  const reader = entry.createReader(), kids = [];
+  for (;;) { // each call returns only some of the files
+    const some = await new Promise((ok, no) => reader.readEntries(ok, no));
+    if (!some.length) break;
+    kids.push(...some);
+  }
+  return (await Promise.all(kids.map(k => readFolder(k, `${path}/${k.name}`)))).flat();
+}
+for (const n of ['dragover', 'dragleave', 'drop']) $('drop').addEventListener(n, async e => {
+  e.preventDefault();
+  $('drop').classList.toggle('over', n === 'dragover');
+  if (n !== 'drop') return;
+  const entry = e.dataTransfer.items[0]?.webkitGetAsEntry(), file = e.dataTransfer.files[0];
+  try { if (entry?.isDirectory) useFolder(await readFolder(entry)); else if (file) useZip(file); }
+  catch { fail("This folder couldn't be read. Use the button instead."); }
+});
+
+/** Like fetch, but reports how much has been sent. */
+const send = data => new Promise((ok, no) => {
+  const x = upload = new XMLHttpRequest();
+  x.open('POST', '/api/songs');
+  x.responseType = 'json';
+  x.upload.onprogress = e => { if (e.lengthComputable) busy($('title').value, 'Copying the tracks', 100 * e.loaded / e.total); };
+  x.onload = () => x.status === 202 ? ok(x.response) : no(new Error(reason(x.response)));
+  x.onerror = () => no(new Error(OFFLINE));
+  x.onabort = () => no(new Error(''));
+  x.send(data);
+});
+function busy(title, step, percent) {
+  $('progress').hidden = false;
+  $('pTitle').textContent = title || 'Untitled';
+  $('pBar').style.width = percent + '%';
+  $('pStep').className = 'soft';
+  $('pStep').textContent = `${step}, ${Math.round(percent)}%`;
+  $('cancel').textContent = 'Cancel';
+}
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  if (!source || upload) return;
+  fail('');
+  clearTimeout(timer);
+  current = null;
+  $('player').pause();
+  $('result').hidden = true;
+  $('go').disabled = true;
+  try { localStorage.setItem('artist', $('artist').value); } catch {}
+  const data = new FormData();
+  data.append('title', $('title').value);
+  data.append('artist', $('artist').value);
+  if (source.kit) data.append('kit', source.kit);
+  if (source.archive) data.append('archive', source.archive);
+  for (const f of source.files ?? []) data.append('files', f);
+  busy($('title').value, 'Copying the tracks', 0);
+  try { const song = await send(data); upload = null; open_(song.id); }
+  catch (error) { upload = null; $('progress').hidden = true; fail(error.message); }
+  $('go').disabled = false;
+};
+$('cancel').onclick = () => upload ? upload.abort() : remove(current);
+async function remove(id) {
+  try { await api('/api/songs/' + id, { method: 'DELETE' }); } catch (error) { fail(error.message); }
+  if (id === current) { current = null; $('player').pause(); $('progress').hidden = $('result').hidden = true; }
+  history_();
+}
+
+function open_(id) { current = id; $('player').pause(); $('result').hidden = true; watch(); history_(); }
+async function watch() {
+  clearTimeout(timer);
+  const id = current;
+  if (!id) return;
+  let song;
+  try { song = await api('/api/songs/' + id); }
+  catch (error) { $('pStep').textContent = error.message; timer = setTimeout(watch, 3000); return; }
+  if (id !== current) return;
+  if (song.status === 'done') { $('progress').hidden = true; show(song); history_(); return; }
+  busy(song.title, song.step, song.percent);
+  if (song.status === 'error') {
+    $('pStep').className = 'error'; $('pStep').textContent = song.error; $('cancel').textContent = 'Remove';
+    history_();
+  } else timer = setTimeout(watch, 700);
+}
+function show(song) {
+  $('rTitle').textContent = song.title;
+  $('rAbout').textContent = [song.artist, `${song.tracks} tracks`, clock(song.seconds)].filter(Boolean).join(', ');
+  $('player').src = `/api/songs/${song.id}/preview/${chosen('version')}`;
+  $('result').hidden = false;
+  link();
+}
+function link() {
+  const format = chosen('format'), quality = chosen('quality');
+  $('download').href = `/api/songs/${current}/file?version=${chosen('version')}&format=${format}&quality=${quality}`;
+  $('download').textContent = `Download ${format.toUpperCase()}, ${quality} kbps`;
+}
+for (const input of document.querySelectorAll('#result input')) input.onchange = link;
+for (const input of document.querySelectorAll('#version input')) input.onchange = () => {
+  const p = $('player'), at = p.currentTime, playing = !p.paused;
+  p.src = `/api/songs/${current}/preview/${input.value}`;
+  p.addEventListener('loadedmetadata', () => { p.currentTime = at; if (playing) p.play(); }, { once: true });
+  link();
+};
+
+async function history_() {
+  let songs;
+  try { songs = await api('/api/songs'); } catch { return; }
+  $('history').hidden = !songs.length;
+  $('list').replaceChildren(...songs.map(s => el('div', { className: 'job' },
+    el('b', { textContent: s.title, title: s.title }),
+    el('small', { textContent: { queued: 'Waiting', working: 'Working', error: 'Failed' }[s.status] ?? new Date(s.created * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) }),
+    el('button', { textContent: 'Open', onclick: () => { open_(s.id); scrollTo({ top: 0, behavior: 'smooth' }); } }),
+    el('button', { textContent: 'Delete', onclick: () => confirm(`Delete "${s.title}" from this program?`) && remove(s.id) }))));
+}
+(async () => {
+  try { $('artist').value = localStorage.getItem('artist') ?? ''; } catch {}
+  const asked = new URLSearchParams(location.search);
+  if (asked.get('kit')) use({ kit: asked.get('kit') }, asked.get('title') || 'Kit', 'From your kits');
+  history_();
+  const going = (await api('/api/songs').catch(() => [])).find(s => s.status === 'working' || s.status === 'queued');
+  if (going && !current && !upload) open_(going.id);
+})();
+</script>
+</body>
+</html>

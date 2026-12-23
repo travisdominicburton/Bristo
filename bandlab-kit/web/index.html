@@ -31,7 +31,8 @@ p{margin:0 0 12px}.soft{color:var(--soft)}small{color:var(--soft)}
 .drop input{position:absolute;opacity:0;width:1px;height:1px}
 .fields{display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px;margin:18px 0}
 label.f{display:block;font-size:14px;color:var(--soft)}
-input[type=text],input[type=number]{width:100%;margin-top:4px;padding:9px 10px;border-radius:7px;border:1px solid var(--edge);background:var(--bg);color:var(--text);font:inherit}
+input[type=text],input[type=number],textarea{width:100%;margin-top:4px;padding:9px 10px;border-radius:7px;border:1px solid var(--edge);background:var(--bg);color:var(--text);font:inherit}
+textarea{resize:vertical;display:block}input:disabled{opacity:.45}
 .check{display:flex;gap:10px;align-items:flex-start;margin-bottom:18px}.check input{margin-top:5px}
 button,.button{font:inherit;font-weight:600;border:1px solid var(--edge);border-radius:7px;background:var(--raised);color:var(--text);padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block}
 button:hover,.button:hover{border-color:var(--accent)}
@@ -58,7 +59,7 @@ ul{padding-left:20px;margin:0}li{margin-bottom:6px}
 <body>
 <header>
   <span class="brand"><img src="/favicon.svg" alt="">YT2MP3</span>
-  <nav aria-label="Pages"><a href="/">MP3 / MP4</a><a href="/kits" aria-current="page">BandLab kits</a></nav>
+  <nav aria-label="Pages"><a href="/">MP3 / MP4</a><a href="/kits" aria-current="page">BandLab kits</a><a href="/songs">Kit to song</a></nav>
 </header>
 <main>
 <h1>BandLab Kit Maker</h1>
@@ -66,15 +67,15 @@ ul{padding-left:20px;margin:0}li{margin-bottom:6px}
 
 <form id="form" class="panel">
   <label class="drop" id="drop"><input type="file" id="file" accept=".mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.aif,.aiff"><strong id="picked">Choose an instrumental, or drop it here</strong><br><small>MP3, WAV, FLAC, M4A, OGG or AIFF, up to 10 minutes</small></label>
-  <label class="f" style="margin-top:16px">Or paste a YouTube or TikTok link<input type="text" id="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="https://www.youtube.com/watch?v=..."></label>
+  <label class="f" style="margin-top:16px">Or paste YouTube or TikTok links, one per line<textarea id="url" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://www.youtube.com/watch?v=..."></textarea></label>
   <div class="fields">
     <label class="f">Title<input type="text" id="title" maxlength="120"></label>
     <label class="f">BPM, if you know it<input type="number" id="bpm" min="50" max="220" step="any" placeholder="Auto"></label>
     <label class="f">First downbeat, seconds<input type="number" id="first" min="0" max="60" step="any" placeholder="Auto"></label>
   </div>
-  <label class="check"><input type="checkbox" id="owned"><span>I own this instrumental, or have permission to take it apart.</span></label>
+  <label class="check"><input type="checkbox" id="owned"><span id="ownedText">I own this instrumental, or have permission to take it apart.</span></label>
   <button class="main" id="go" disabled>Make the kit</button>
-  <p id="formError" class="error" role="alert" hidden style="margin:12px 0 0"></p>
+  <p id="formError" class="error" role="alert" hidden style="margin:12px 0 0;white-space:pre-line;overflow-wrap:anywhere"></p>
 </form>
 
 <section id="progress" class="panel" hidden style="margin-top:20px">
@@ -108,15 +109,23 @@ function pick(f) {
   file = f;
   $('url').value = '';
   $('picked').textContent = f.name;
-  $('title').placeholder = '';
   $('title').value = f.name.replace(/\.[^.]+$/, '');
   ready();
 }
-const ready = () => { $('go').disabled = !((file || $('url').value.trim()) && $('owned').checked); };
+const MAX_LINKS = 20;
+const links = () => [...new Set($('url').value.split(/[\s,;]+/).filter(Boolean))];
+const ready = () => {
+  const count = file ? 1 : links().length, several = count > 1;
+  $('go').disabled = !(count && $('owned').checked);
+  $('go').textContent = several ? `Make ${count} kits` : 'Make the kit';
+  $('ownedText').textContent = several ? 'I own all of these instrumentals, or have permission to take them apart.' : 'I own this instrumental, or have permission to take it apart.';
+  // A title or tempo belongs to one song.
+  for (const k of ['title', 'bpm', 'first']) $(k).disabled = several;
+  $('title').placeholder = file || !count ? '' : several ? 'From each video' : 'From the video';
+};
 $('url').oninput = () => {
   // A link replaces a chosen file. The title comes from the video unless one is typed.
   if (file) { file = null; $('file').value = ''; $('title').value = ''; $('picked').textContent = 'Choose an instrumental, or drop it here'; }
-  $('title').placeholder = $('url').value.trim() ? 'From the video' : '';
   ready();
 };
 $('file').onchange = e => pick(e.target.files[0]);
@@ -131,15 +140,28 @@ $('form').onsubmit = async e => {
   e.preventDefault();
   $('formError').hidden = true;
   $('go').disabled = true;
-  const data = new FormData();
-  if (file) data.append('file', file); else data.append('url', $('url').value.trim());
-  data.append('title', $('title').value);
-  data.append('owned', $('owned').checked);
-  for (const k of ['bpm', 'first']) if ($(k).value) data.append(k, $(k).value);
-  try {
-    const job = await api('/api/kits', { method: 'POST', body: data });
-    open_(job.id);
-  } catch (error) { $('formError').textContent = error.message; $('formError').hidden = false; }
+  const urls = file ? [] : links(), several = urls.length > 1;
+  const failed = [], problems = [];
+  let opened = false;
+  if (urls.length > MAX_LINKS) problems.push(`That's ${urls.length} links. The most at once is ${MAX_LINKS}.`);
+  else for (const source of file ? [file] : urls) {
+    const data = new FormData();
+    data.append(file ? 'file' : 'url', source);
+    data.append('owned', $('owned').checked);
+    if (!several) for (const k of ['title', 'bpm', 'first']) if ($(k).value) data.append(k, $(k).value);
+    try {
+      const job = await api('/api/kits', { method: 'POST', body: data });
+      if (!opened) open_(job.id);
+      opened = true;
+    } catch (error) {
+      failed.push(source);
+      problems.push(several ? `${source.slice(0, 80)}: ${error.message}` : error.message);
+    }
+  }
+  // Leave only the links that didn't work, so sending the list again can't repeat the others.
+  if (several && opened) { $('url').value = failed.join('\n'); history_(); }
+  $('formError').textContent = problems.join('\n');
+  $('formError').hidden = !problems.length;
   ready();
 };
 
@@ -170,9 +192,14 @@ async function watch() {
   else history_();
 }
 
+let historyTimer = null;
 async function history_() {
+  clearTimeout(historyTimer);
   let jobs;
-  try { jobs = await api('/api/kits'); } catch { return; }
+  try { jobs = await api('/api/kits'); } catch { historyTimer = setTimeout(history_, 5000); return; }
+  clearTimeout(historyTimer);
+  // Keep the list moving while kits are being made or waiting their turn.
+  if (jobs.some(j => j.status === 'queued' || j.status === 'working')) historyTimer = setTimeout(history_, 3000);
   $('history').hidden = !jobs.length;
   $('list').replaceChildren(...jobs.map(j => el('div', { className: 'job' },
     el('b', { textContent: j.title, title: j.title }),
@@ -225,6 +252,7 @@ function show(job) {
     el('h2', { textContent: r.title }),
     el('p', { className: 'soft', textContent: `${r.bpm} BPM, ${r.key}, ${r.bars} bars, ${clock(r.seconds)}. ${r.tracks.length} tracks and ${r.samples.length} sampler pads.` }),
     el('p', { className: 'row' }, el('a', { className: 'button main', href: `/api/kits/${job.id}/zip`, textContent: 'Download the ZIP' }),
+      el('a', { className: 'button', href: `/songs?kit=${job.id}&title=${encodeURIComponent(r.title)}`, textContent: 'Make a song file' }),
       el('span', { className: passed === r.checks.length ? 'soft' : 'error', textContent: `${passed} of ${r.checks.length} file checks passed` })),
     el('h2', { textContent: 'Listen to each part' }),
     el('div', { className: 'row', style: 'margin-bottom:12px' }, play, seek, time), ...rows.map(x => x.row),

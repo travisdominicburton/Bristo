@@ -78,17 +78,18 @@ def link(client, url=LINK, **form):
 def test_link_is_downloaded_then_made_into_a_kit(client, monkeypatch):
     calls = []
 
-    def convert(url, fmt, quality, folder, on_progress, max_seconds):
-        calls.append((url, fmt, quality, max_seconds))
+    def convert(url, fmt, quality, folder, on_progress, max_seconds, original):
+        calls.append((url, max_seconds, original))
         folder.mkdir()
-        (folder / "output.mp3").write_bytes(b"not audio")
+        (folder / "output.opus").write_bytes(b"not audio")
         on_progress(server.converter.downloader.Progress("downloading", 50.0))
-        return server.converter.downloader.Converted(folder / "output.mp3", "My Beat.mp3")
+        return server.converter.downloader.Converted(folder / "output.opus", "My Beat.mp3")
 
     monkeypatch.setattr(server.converter.downloader, "convert", convert)
     job = finish(client, link(client).json()["id"])
-    assert calls == [("https://www.youtube.com/watch?v=aqz-KE-bpKQ", "mp3", "320", 600)]
+    assert calls == [("https://www.youtube.com/watch?v=aqz-KE-bpKQ", 600, True)]
     assert job["title"] == "My Beat"
+    assert (server.JOBS / job["id"] / "source.opus").exists()
     # The stand-in file isn't audio, so reaching this error proves the pipeline received it.
     assert "couldn't be read" in job["error"]
 
@@ -96,7 +97,7 @@ def test_link_is_downloaded_then_made_into_a_kit(client, monkeypatch):
 def test_tiktok_link_is_accepted(client, monkeypatch):
     steps = []
 
-    def convert(url, fmt, quality, folder, on_progress, max_seconds):
+    def convert(url, fmt, quality, folder, on_progress, max_seconds, original):
         steps.append((url, next(iter(server.jobs.values()))["step"]))
         raise server.converter.downloader.ConverterError("private", "This video is private.")
 
@@ -110,7 +111,7 @@ def test_link_problems_are_explained(client, monkeypatch):
     assert client.post("/api/kits", data={"url": LINK}).status_code == 422
     assert client.post("/api/kits", data={"owned": "true"}).status_code == 422
 
-    def refuse(*_):
+    def refuse(*_, **__):
         raise server.converter.downloader.ConverterError("private", "This video is private.")
 
     monkeypatch.setattr(server.converter.downloader, "convert", refuse)
@@ -121,7 +122,7 @@ def test_link_problems_are_explained(client, monkeypatch):
 def test_cancel_while_downloading(client, monkeypatch):
     stopped = []
 
-    def slow(url, fmt, quality, folder, on_progress, max_seconds):
+    def slow(url, fmt, quality, folder, on_progress, max_seconds, original):
         try:
             for _ in range(200):
                 on_progress(server.converter.downloader.Progress("downloading", 1.0))
@@ -132,6 +133,9 @@ def test_cancel_while_downloading(client, monkeypatch):
 
     monkeypatch.setattr(server.converter.downloader, "convert", slow)
     job_id = link(client).json()["id"]
+    waiting = link(client, "https://youtu.be/bbbbbbbbbbb").json()
+    assert (waiting["status"], waiting["title"]) == ("queued", "youtube.com/watch?v=bbbbbbbbbbb")
+    client.delete(f"/api/kits/{waiting['id']}")
     time.sleep(.2)
     assert client.delete(f"/api/kits/{job_id}").status_code == 204
     time.sleep(.3)
