@@ -1,6 +1,7 @@
 # YT2MP3
 
 Paste a YouTube or TikTok link, pick MP3 or MP4, and download the converted file.
+Up to 20 links can be converted together: paste them all at once, or one per line.
 React + Vite frontend, FastAPI + yt-dlp + FFmpeg backend.
 
 > **Personal use only.** Use this with content you have the right to download:
@@ -11,7 +12,7 @@ React + Vite frontend, FastAPI + yt-dlp + FFmpeg backend.
 ## Run both pages
 
 The converter and the [BandLab kit maker](bandlab-kit/README.md) can share one address, with a tab for
-each. After setting up the kit maker and building the page (`npm run build` in `frontend`), run
+each, and a third that turns a kit back into an enhanced MP3 or MP4. After setting up the kit maker and building the page (`npm run build` in `frontend`), run
 `bandlab-kit\Start BandLab Kit Maker.bat` and open <http://localhost:8100>.
 
 Docker, below, runs both pages too, without setting up the kit maker first. Both ways share the same
@@ -117,10 +118,11 @@ Interactive docs are at <http://localhost:8000/docs>.
 
 `format` is `mp3` (quality `128`, `192`, `320`) or `mp4` (quality `480`, `720`, `1080`).
 
-Each progress event looks like this, with `speed` in bytes per second and `eta` in seconds:
+Each progress event looks like this, with `speed` in bytes per second and `eta` in seconds.
+`title` is `null` until the download starts:
 
 ```json
-{"status": "downloading", "percent": 42.5, "speed": 3145728.0, "eta": 12, "error": null}
+{"status": "downloading", "percent": 42.5, "speed": 3145728.0, "eta": 12, "title": "My video", "error": null}
 ```
 
 `status` moves through `queued`, `downloading`, `converting` and `done`, or ends in `error`.

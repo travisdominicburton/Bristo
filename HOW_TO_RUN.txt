@@ -9,11 +9,17 @@ at a time: a kit made in one shows up in the other after a restart.
 WITH THE START FILE
 -------------------
 
-1. Open the bandlab-kit folder and double-click
-   Start BandLab Kit Maker.bat
+1. Double-click the BandLab Kit Maker icon on your desktop.
+
+   No icon? Open the bandlab-kit folder and double-click
+   Add Desktop Icon.bat. Do that again if you ever move the YT2MP3 folder.
+   Start BandLab Kit Maker.bat in the same folder also starts it.
 
 2. Your browser opens by itself. Use the tabs at the top to switch between
    MP3 / MP4 and BandLab kits. The address is http://localhost:8100
+
+To turn a kit back into a song, use the Kit to song tab. Choose the kit's
+folder or ZIP, compare the enhanced versions, and download an MP3 or MP4.
 
 To make a BandLab kit, choose an audio file or paste a YouTube or TikTok link
 on the BandLab kits tab.
@@ -75,6 +81,11 @@ USE IT
 1. Paste a YouTube or TikTok video link.
 2. Pick MP3 or MP4, and the quality.
 3. Click Convert, wait for it to finish, then click Download.
+
+To convert several at once, paste a list of up to 20 links, or click
+"Convert several videos at once". Then click "Download all". If your browser
+asks whether to allow several downloads, choose Allow. The BandLab kits tab
+takes a list too, and makes the kits one after another.
 
 The file goes to your browser's normal Downloads folder.
 Download it within 30 minutes. After that the program deletes its own
